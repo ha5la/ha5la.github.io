@@ -8,7 +8,6 @@ from datetime import date
 import health_dashboard as hd
 
 PUSHUP = 64
-PUSHUP_APP, SQUAT_APP = 'app.foxyfitness.pushups', 'app.foxyfitness.squats'
 DAY = date(2026, 11, 24).toordinal() - date(1970, 1, 1).toordinal()
 
 
@@ -25,7 +24,7 @@ def make_db():
     return make_db_at(':memory:')
 
 
-def add_session(db, local_date, *segments, app=PUSHUP_APP):
+def add_session(db, local_date, *segments, app=hd.PUSHUP_APP):
     db.execute('INSERT OR IGNORE INTO application_info_table (package_name) VALUES (?)', (app,))
     (app_id,) = db.execute('SELECT row_id FROM application_info_table WHERE package_name = ?', (app,)).fetchone()
     row_id = db.execute('INSERT INTO exercise_session_record_table (app_info_id, local_date) VALUES (?, ?)',
@@ -34,19 +33,19 @@ def add_session(db, local_date, *segments, app=PUSHUP_APP):
                    [(row_id, kind, reps) for kind, reps in segments])
 
 
-class DailyPushupsTest(unittest.TestCase):
+class DailyRepsTest(unittest.TestCase):
     def test_should_sum_pushup_repetitions_per_local_day(self):
         db = make_db()
         add_session(db, DAY, (PUSHUP, 20), (PUSHUP, 30))
         add_session(db, DAY, (PUSHUP, 50))
         add_session(db, DAY + 1, (PUSHUP, 10))
-        self.assertEqual(hd.daily_pushups(db), {date(2026, 11, 24): 100, date(2026, 11, 25): 10})
+        self.assertEqual(hd.daily_reps(db, hd.PUSHUP_APP), {date(2026, 11, 24): 100, date(2026, 11, 25): 10})
 
     def test_should_not_count_squat_app_sessions_logged_as_pushups(self):
         db = make_db()
         add_session(db, DAY, (PUSHUP, 50))
-        add_session(db, DAY, (PUSHUP, 20), app=SQUAT_APP)
-        self.assertEqual(hd.daily_pushups(db), {date(2026, 11, 24): 50})
+        add_session(db, DAY, (PUSHUP, 20), app=hd.SQUAT_APP)
+        self.assertEqual(hd.daily_reps(db, hd.PUSHUP_APP), {date(2026, 11, 24): 50})
 
 
 PHONE, FIT = 4, 6
@@ -86,7 +85,7 @@ class OpenExportTest(unittest.TestCase):
             buf = io.BytesIO()
             with zipfile.ZipFile(buf, 'w') as z:
                 z.write(db_path, 'health_connect_export.db')
-        self.assertEqual(hd.daily_pushups(hd.open_export(buf.getvalue())), {date(2026, 11, 24): 42})
+        self.assertEqual(hd.daily_reps(hd.open_export(buf.getvalue()), hd.PUSHUP_APP), {date(2026, 11, 24): 42})
 
 
 class RollingMeanTest(unittest.TestCase):

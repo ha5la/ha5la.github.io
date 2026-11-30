@@ -11,7 +11,7 @@ from google.auth.transport.requests import AuthorizedSession
 from google.oauth2 import service_account
 
 EPOCH = date(1970, 1, 1).toordinal()
-PUSHUP_APP = 'app.foxyfitness.pushups'
+PUSHUP_APP, SQUAT_APP = 'app.foxyfitness.pushups', 'app.foxyfitness.squats'
 OUTPUT_FILE = 'health.html'
 DRIVE_FILES = 'https://www.googleapis.com/drive/v3/files'
 
@@ -22,13 +22,13 @@ def to_date(local_date):
     return date.fromordinal(EPOCH + local_date)
 
 
-def daily_pushups(db):
+def daily_reps(db, app):
     rows = db.execute('''
         SELECT s.local_date, SUM(g.repetitions_count)
         FROM exercise_session_record_table s JOIN exercise_segments_table g ON g.parent_key = s.row_id
         JOIN application_info_table a ON a.row_id = s.app_info_id
         WHERE a.package_name = ?
-        GROUP BY s.local_date''', (PUSHUP_APP,))
+        GROUP BY s.local_date''', (app,))
     return {to_date(d): reps for d, reps in rows}
 
 
@@ -112,7 +112,7 @@ def kpi(label, value, color):
 
 
 def render(db, exported):
-    pushups = complete_days(daily_pushups(db), exported)
+    pushups = complete_days(daily_reps(db, PUSHUP_APP), exported)
     steps = complete_days(daily_activity(db, 'steps_record_table', 'count'), exported)
     distance = complete_days(daily_activity(db, 'distance_record_table', 'distance'), exported)
     active = complete_days(daily_activity(db, 'active_calories_burned_record_table', 'energy'), exported)
