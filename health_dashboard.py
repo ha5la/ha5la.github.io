@@ -60,6 +60,14 @@ def rolling_mean(values, days):
     return result
 
 
+def cumulative(values):
+    result, running = {}, 0
+    for d in sorted(values):
+        running += values[d]
+        result[d] = running
+    return result
+
+
 def export_day(modified_time):
     return datetime.fromisoformat(modified_time).astimezone(ZoneInfo('Europe/Budapest')).date()
 
@@ -118,16 +126,13 @@ def render(db, exported):
     active = complete_days(daily_activity(db, 'active_calories_burned_record_table', 'energy'), exported)
     total = complete_days(daily_activity(db, 'total_calories_burned_record_table', 'energy'), exported)
 
-    cumulative, running = {}, 0
-    for d in sorted(pushups):
-        running += pushups[d]
-        cumulative[d] = running
+    pushup_total = sum(pushups.values())
     best_day = max(pushups, key=pushups.get)
     steps_days = sorted(steps)
 
     figs = [
         figure('FEKVŐTÁMASZ // NAPI', bars(pushups, 'napi', CYAN),
-               line(cumulative, 'összesen', MAGENTA, yaxis='y2'), y2='összesen'),
+               line(cumulative(pushups), 'összesen', MAGENTA, yaxis='y2'), y2='összesen'),
         figure('LÉPÉS // NAPI', bars(steps, 'napi', LIME),
                go.Scatter(x=steps_days, y=rolling_mean(steps, 7), name='7 napos átlag', mode='lines',
                           line=dict(color=AMBER, width=2.5, shape='spline'))),
@@ -138,7 +143,7 @@ def render(db, exported):
     charts = ''.join(f'<div class="panel">{f.to_html(full_html=False, include_plotlyjs="cdn" if i == 0 else False)}</div>'
                      for i, f in enumerate(figs))
     kpis = ''.join([
-        kpi('fekvőtámasz összesen', f'{running:,}'.replace(',', ' '), CYAN),
+        kpi('fekvőtámasz összesen', f'{pushup_total:,}'.replace(',', ' '), CYAN),
         kpi(f'legjobb nap · {best_day}', pushups[best_day], MAGENTA),
         kpi('edzésnap', len(pushups), CYAN),
         kpi('átlag lépés / nap', f'{sum(steps.values()) / len(steps):,.0f}'.replace(',', ' '), LIME),
