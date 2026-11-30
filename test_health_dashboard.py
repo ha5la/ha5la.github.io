@@ -8,11 +8,12 @@ from datetime import date
 import health_dashboard as hd
 
 PUSHUP = 64
-SQUAT = 60
+PUSHUP_APP, SQUAT_APP = 'app.foxyfitness.pushups', 'app.foxyfitness.squats'
 DAY = date(2026, 11, 24).toordinal() - date(1970, 1, 1).toordinal()
 
 
 SCHEMA = '''
+        CREATE TABLE application_info_table (row_id INTEGER PRIMARY KEY, package_name TEXT UNIQUE);
         CREATE TABLE exercise_session_record_table (row_id INTEGER PRIMARY KEY, app_info_id INTEGER, local_date INTEGER);
         CREATE TABLE exercise_segments_table (parent_key INTEGER, segment_type INTEGER, repetitions_count INTEGER);
         CREATE TABLE health_data_category_priority_table (health_data_category INTEGER, app_id_priority_order TEXT);
@@ -24,9 +25,11 @@ def make_db():
     return make_db_at(':memory:')
 
 
-def add_session(db, local_date, *segments):
-    row_id = db.execute('INSERT INTO exercise_session_record_table (app_info_id, local_date) VALUES (1, ?)',
-                        (local_date,)).lastrowid
+def add_session(db, local_date, *segments, app=PUSHUP_APP):
+    db.execute('INSERT OR IGNORE INTO application_info_table (package_name) VALUES (?)', (app,))
+    (app_id,) = db.execute('SELECT row_id FROM application_info_table WHERE package_name = ?', (app,)).fetchone()
+    row_id = db.execute('INSERT INTO exercise_session_record_table (app_info_id, local_date) VALUES (?, ?)',
+                        (app_id, local_date)).lastrowid
     db.executemany('INSERT INTO exercise_segments_table VALUES (?, ?, ?)',
                    [(row_id, kind, reps) for kind, reps in segments])
 
@@ -39,10 +42,11 @@ class DailyPushupsTest(unittest.TestCase):
         add_session(db, DAY + 1, (PUSHUP, 10))
         self.assertEqual(hd.daily_pushups(db), {date(2026, 11, 24): 100, date(2026, 11, 25): 10})
 
-    def test_should_ignore_other_segment_types(self):
+    def test_should_not_count_squat_app_sessions_logged_as_pushups(self):
         db = make_db()
-        add_session(db, DAY, (PUSHUP, 20), (SQUAT, 30))
-        self.assertEqual(hd.daily_pushups(db), {date(2026, 11, 24): 20})
+        add_session(db, DAY, (PUSHUP, 50))
+        add_session(db, DAY, (PUSHUP, 20), app=SQUAT_APP)
+        self.assertEqual(hd.daily_pushups(db), {date(2026, 11, 24): 50})
 
 
 PHONE, FIT = 4, 6

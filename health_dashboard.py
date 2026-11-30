@@ -11,7 +11,7 @@ from google.auth.transport.requests import AuthorizedSession
 from google.oauth2 import service_account
 
 EPOCH = date(1970, 1, 1).toordinal()
-PUSHUP_SEGMENT = 64
+PUSHUP_APP = 'app.foxyfitness.pushups'
 OUTPUT_FILE = 'health.html'
 DRIVE_FILES = 'https://www.googleapis.com/drive/v3/files'
 
@@ -26,8 +26,9 @@ def daily_pushups(db):
     rows = db.execute('''
         SELECT s.local_date, SUM(g.repetitions_count)
         FROM exercise_session_record_table s JOIN exercise_segments_table g ON g.parent_key = s.row_id
-        WHERE g.segment_type = ?
-        GROUP BY s.local_date''', (PUSHUP_SEGMENT,))
+        JOIN application_info_table a ON a.row_id = s.app_info_id
+        WHERE a.package_name = ?
+        GROUP BY s.local_date''', (PUSHUP_APP,))
     return {to_date(d): reps for d, reps in rows}
 
 
