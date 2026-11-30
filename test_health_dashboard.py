@@ -17,6 +17,9 @@ SCHEMA = '''
         CREATE TABLE exercise_segments_table (parent_key INTEGER, segment_type INTEGER, repetitions_count INTEGER);
         CREATE TABLE health_data_category_priority_table (health_data_category INTEGER, app_id_priority_order TEXT);
         CREATE TABLE steps_record_table (app_info_id INTEGER, local_date INTEGER, count INTEGER);
+        CREATE TABLE distance_record_table (app_info_id INTEGER, local_date INTEGER, distance REAL);
+        CREATE TABLE active_calories_burned_record_table (app_info_id INTEGER, local_date INTEGER, energy REAL);
+        CREATE TABLE total_calories_burned_record_table (app_info_id INTEGER, local_date INTEGER, energy REAL);
 '''
 
 
@@ -102,6 +105,19 @@ class ExportDayTest(unittest.TestCase):
     def test_should_drop_export_day_and_later(self):
         values = {date(2026, 11, 23): 1, date(2026, 11, 24): 2, date(2026, 11, 25): 3}
         self.assertEqual(hd.complete_days(values, date(2026, 11, 24)), {date(2026, 11, 23): 1})
+
+
+class RenderTest(unittest.TestCase):
+    def test_should_show_squat_total(self):
+        db = make_db()
+        db.execute("INSERT INTO health_data_category_priority_table VALUES (1, '4')")
+        add_steps(db, PHONE, DAY, 1000)
+        add_session(db, DAY, (PUSHUP, 50))
+        add_session(db, DAY, (PUSHUP, 20), app=hd.SQUAT_APP)
+        add_session(db, DAY + 1, (PUSHUP, 25), app=hd.SQUAT_APP)
+        html = hd.render(db, date(2026, 11, 27))
+        self.assertIn('GUGGOL', html)
+        self.assertIn('<div class="v">45</div><div class="l">guggolás összesen</div>', html)
 
 
 def make_db_at(path):

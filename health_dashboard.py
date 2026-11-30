@@ -121,18 +121,21 @@ def kpi(label, value, color):
 
 def render(db, exported):
     pushups = complete_days(daily_reps(db, PUSHUP_APP), exported)
+    squats = complete_days(daily_reps(db, SQUAT_APP), exported)
     steps = complete_days(daily_activity(db, 'steps_record_table', 'count'), exported)
     distance = complete_days(daily_activity(db, 'distance_record_table', 'distance'), exported)
     active = complete_days(daily_activity(db, 'active_calories_burned_record_table', 'energy'), exported)
     total = complete_days(daily_activity(db, 'total_calories_burned_record_table', 'energy'), exported)
 
-    pushup_total = sum(pushups.values())
+    pushup_total, squat_total = sum(pushups.values()), sum(squats.values())
     best_day = max(pushups, key=pushups.get)
     steps_days = sorted(steps)
 
     figs = [
         figure('FEKVŐTÁMASZ // NAPI', bars(pushups, 'napi', CYAN),
                line(cumulative(pushups), 'összesen', MAGENTA, yaxis='y2'), y2='összesen'),
+        figure('GUGGOLÁS // NAPI', bars(squats, 'napi', AMBER),
+               line(cumulative(squats), 'összesen', MAGENTA, yaxis='y2'), y2='összesen'),
         figure('LÉPÉS // NAPI', bars(steps, 'napi', LIME),
                go.Scatter(x=steps_days, y=rolling_mean(steps, 7), name='7 napos átlag', mode='lines',
                           line=dict(color=AMBER, width=2.5, shape='spline'))),
@@ -146,6 +149,7 @@ def render(db, exported):
         kpi('fekvőtámasz összesen', f'{pushup_total:,}'.replace(',', ' '), CYAN),
         kpi(f'legjobb nap · {best_day}', pushups[best_day], MAGENTA),
         kpi('edzésnap', len(pushups), CYAN),
+        kpi('guggolás összesen', f'{squat_total:,}'.replace(',', ' '), AMBER),
         kpi('átlag lépés / nap', f'{sum(steps.values()) / len(steps):,.0f}'.replace(',', ' '), LIME),
         kpi('km összesen', f'{sum(distance.values()) / 1000:,.0f}'.replace(',', ' '), AMBER),
     ])
