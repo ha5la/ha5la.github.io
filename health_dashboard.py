@@ -14,6 +14,8 @@ from google.oauth2 import service_account
 
 EPOCH = date(1970, 1, 1).toordinal()
 LOCAL_HOUR = '(start_time / 1000 + start_zone_offset) / 3600 % 24'
+VIGOROUS = 1
+WHO_WEIGHTED_MS = f'(end_time - start_time) * CASE type WHEN {VIGOROUS} THEN 2 ELSE 1 END'
 PUSHUP_APP, SQUAT_APP = 'app.foxyfitness.pushups', 'app.foxyfitness.squats'
 OUTPUT_FILE = 'health.html'
 DRIVE_FILES = 'https://www.googleapis.com/drive/v3/files'
@@ -58,8 +60,8 @@ def daily_activity(db, table, column):
 
 
 def daily_active_minutes(db):
-    rows = db.execute('''
-        SELECT local_date, SUM((end_time - start_time) * CASE type WHEN 1 THEN 2 ELSE 1 END)
+    rows = db.execute(f'''
+        SELECT local_date, SUM({WHO_WEIGHTED_MS})
         FROM activity_intensity_record_table GROUP BY local_date''')
     return {to_date(d): round(ms / 60000) for d, ms in rows}
 
@@ -83,7 +85,7 @@ def hourly_activity(db, table, column):
 
 def hourly_active_minutes(db):
     rows = db.execute(f'''
-        SELECT local_date, {LOCAL_HOUR}, SUM((end_time - start_time) * CASE type WHEN 1 THEN 2 ELSE 1 END)
+        SELECT local_date, {LOCAL_HOUR}, SUM({WHO_WEIGHTED_MS})
         FROM activity_intensity_record_table GROUP BY 1, 2''')
     return {(to_date(d), h): round(ms / 60000) for d, h, ms in rows}
 
