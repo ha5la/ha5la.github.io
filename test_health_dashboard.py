@@ -235,6 +235,7 @@ class RenderTest(unittest.TestCase):
         self.assertIn('<dt>Összesen</dt><dd>45<small>2026. nov. 24. óta</small></dd>', card)
         self.assertIn('<dt>Legjobb nap</dt><dd>25 · 2026. nov. 25.</dd>', card)
         self.assertIn('title="2026. nov. 25.: 25"', html)
+        self.assertIn('<i>H</i><i>K</i><i>Sze</i><i>Cs</i><i>P</i><i>Szo</i><i>V</i>', html)
         self.assertIn('A guggolásaid 100%-a 7–8 óra között volt', html)
         self.assertIn('<b>2</b> / 150 perc', html)
         self.assertIn('<a href="https://github.com/ha5la/ha5la.github.io/commit/c804582abcdef">c804582</a>', html)

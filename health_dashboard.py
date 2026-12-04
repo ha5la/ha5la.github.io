@@ -271,7 +271,7 @@ def month_grid(values, year, month, unit, scale, decimals):
     return (f'<div class="month"><div class="mhead"><b>{MONTH_NAMES[month - 1]}</b>'
             f'{trend_pill(change(avg, prev_avg))}</div>'
             f'<div class="msum">{fmt(total / scale)}{suffix} · {fmt(avg / scale, decimals)}{suffix}/nap</div>'
-            f'<div class="days">{"".join(f"<i>{w}</i>" for w in ("H", "K", "Sz", "Cs", "P", "Sz", "V"))}{cells}</div></div>')
+            f'<div class="days">{"".join(f"<i>{w}</i>" for w in WEEKDAYS)}{cells}</div></div>')
 
 
 def goal(minutes, target=150):
