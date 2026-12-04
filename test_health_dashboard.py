@@ -116,8 +116,8 @@ class RenderTest(unittest.TestCase):
         add_session(db, DAY, (PUSHUP, 20), app=hd.SQUAT_APP)
         add_session(db, DAY + 1, (PUSHUP, 25), app=hd.SQUAT_APP)
         html = hd.render(db, date(2026, 11, 27))
-        self.assertIn('GUGGOL', html)
-        self.assertIn('<div class="v">45</div><div class="l">guggolás összesen</div>', html)
+        self.assertIn('<h2>Guggolás</h2>', html)
+        self.assertIn('<div class="stat"><b>45</b><span>guggolás összesen</span></div>', html)
 
 
 def make_db_at(path):

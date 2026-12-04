@@ -15,7 +15,7 @@ PUSHUP_APP, SQUAT_APP = 'app.foxyfitness.pushups', 'app.foxyfitness.squats'
 OUTPUT_FILE = 'health.html'
 DRIVE_FILES = 'https://www.googleapis.com/drive/v3/files'
 
-CYAN, MAGENTA, LIME, AMBER = '#00f0ff', '#ff2bd6', '#39ff14', '#ffb000'
+ACCENT, NEUTRAL = '#1a8a96', '#8a97a0'
 
 
 def to_date(local_date):
@@ -90,15 +90,15 @@ def download_latest_export(folder_id, key_json):
     return resp.content, export_day(latest['modifiedTime'])
 
 
-def figure(title, *traces, y2=None):
+def figure(*traces, y2=None):
     fig = go.Figure(traces)
+    grid = 'rgba(128,128,128,0.2)'
     fig.update_layout(
-        title=dict(text=title, font=dict(family='Orbitron', size=18, color=CYAN)),
-        template='plotly_dark', paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,240,255,0.03)',
-        font=dict(family='Share Tech Mono', color='#9fb3c8'), height=380, bargap=0.15,
-        margin=dict(l=50, r=50, t=60, b=40), hovermode='x unified',
-        legend=dict(orientation='h', y=1.12, x=1, xanchor='right'),
-        xaxis=dict(gridcolor='rgba(0,240,255,0.08)'), yaxis=dict(gridcolor='rgba(0,240,255,0.08)'))
+        template='none', paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)',
+        font=dict(family='IBM Plex Sans', color=NEUTRAL), height=340, bargap=0.15,
+        margin=dict(l=50, r=50, t=40, b=40), hovermode='x unified',
+        legend=dict(orientation='h', y=1.12, x=0),
+        xaxis=dict(gridcolor=grid), yaxis=dict(gridcolor=grid))
     if y2:
         fig.update_layout(yaxis2=dict(title=y2, overlaying='y', side='right', showgrid=False))
     return fig
@@ -115,8 +115,8 @@ def line(values, name, color, scale=1, **kwargs):
                       line=dict(color=color, width=2.5, shape='spline'), **kwargs)
 
 
-def kpi(label, value, color):
-    return f'<div class="kpi" style="--c:{color}"><div class="v">{value}</div><div class="l">{label}</div></div>'
+def kpi(label, value):
+    return f'<div class="stat"><b>{value}</b><span>{label}</span></div>'
 
 
 def render(db, exported):
@@ -132,26 +132,28 @@ def render(db, exported):
     steps_days = sorted(steps)
 
     figs = [
-        figure('FEKVŐTÁMASZ // NAPI', bars(pushups, 'napi', CYAN),
-               line(cumulative(pushups), 'összesen', MAGENTA, yaxis='y2'), y2='összesen'),
-        figure('GUGGOLÁS // NAPI', bars(squats, 'napi', AMBER),
-               line(cumulative(squats), 'összesen', MAGENTA, yaxis='y2'), y2='összesen'),
-        figure('LÉPÉS // NAPI', bars(steps, 'napi', LIME),
-               go.Scatter(x=steps_days, y=rolling_mean(steps, 7), name='7 napos átlag', mode='lines',
-                          line=dict(color=AMBER, width=2.5, shape='spline'))),
-        figure('TÁVOLSÁG // KM', bars(distance, 'napi km', AMBER, scale=1000)),
-        figure('ENERGIA // KCAL', line(total, 'teljes', MAGENTA, scale=1000),
-               line(active, 'aktív', CYAN, scale=1000, fill='tozeroy')),
+        ('Napi', 'Fekvőtámasz', figure(bars(pushups, 'napi', ACCENT),
+                                       line(cumulative(pushups), 'összesen', NEUTRAL, yaxis='y2'), y2='összesen')),
+        ('Napi', 'Guggolás', figure(bars(squats, 'napi', ACCENT),
+                                    line(cumulative(squats), 'összesen', NEUTRAL, yaxis='y2'), y2='összesen')),
+        ('Napi', 'Lépés', figure(bars(steps, 'napi', ACCENT),
+                                 go.Scatter(x=steps_days, y=rolling_mean(steps, 7), name='7 napos átlag', mode='lines',
+                                            line=dict(color=NEUTRAL, width=2.5, shape='spline')))),
+        ('Km', 'Távolság', figure(bars(distance, 'napi km', ACCENT, scale=1000))),
+        ('Kcal', 'Energia', figure(line(total, 'teljes', NEUTRAL, scale=1000),
+                                   line(active, 'aktív', ACCENT, scale=1000, fill='tozeroy'))),
     ]
-    charts = ''.join(f'<div class="panel">{f.to_html(full_html=False, include_plotlyjs="cdn" if i == 0 else False)}</div>'
-                     for i, f in enumerate(figs))
+    charts = ''.join(f'<section><div class="sec-head"><div class="eyebrow">{unit}</div><h2>{title}</h2></div>'
+                     f'<div class="panel">{f.to_html(full_html=False, include_plotlyjs="cdn" if i == 0 else False)}</div>'
+                     '</section>'
+                     for i, (unit, title, f) in enumerate(figs))
     kpis = ''.join([
-        kpi('fekvőtámasz összesen', f'{pushup_total:,}'.replace(',', ' '), CYAN),
-        kpi(f'legjobb nap · {best_day}', pushups[best_day], MAGENTA),
-        kpi('edzésnap', len(pushups), CYAN),
-        kpi('guggolás összesen', f'{squat_total:,}'.replace(',', ' '), AMBER),
-        kpi('átlag lépés / nap', f'{sum(steps.values()) / len(steps):,.0f}'.replace(',', ' '), LIME),
-        kpi('km összesen', f'{sum(distance.values()) / 1000:,.0f}'.replace(',', ' '), AMBER),
+        kpi('fekvőtámasz összesen', f'{pushup_total:,}'.replace(',', ' ')),
+        kpi(f'legjobb nap · {best_day}', pushups[best_day]),
+        kpi('edzésnap', len(pushups)),
+        kpi('guggolás összesen', f'{squat_total:,}'.replace(',', ' ')),
+        kpi('átlag lépés / nap', f'{sum(steps.values()) / len(steps):,.0f}'.replace(',', ' ')),
+        kpi('km összesen', f'{sum(distance.values()) / 1000:,.0f}'.replace(',', ' ')),
     ])
     last = max(pushups | steps)
     return TEMPLATE.format(kpis=kpis, charts=charts, last=last)
@@ -159,33 +161,35 @@ def render(db, exported):
 
 TEMPLATE = """<!DOCTYPE html>
 <html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HA5LA // BIOMETRICS</title>
-<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<title>Biometrics</title>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@700;800&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet">
 <style>
-body {{ margin: 0; background: #05070d; color: #9fb3c8; font-family: 'Share Tech Mono', monospace;
-  background-image: linear-gradient(rgba(0,240,255,.04) 1px, transparent 1px),
-                    linear-gradient(90deg, rgba(0,240,255,.04) 1px, transparent 1px);
-  background-size: 40px 40px; }}
-main {{ max-width: 1200px; margin: auto; padding: 32px 20px; }}
-h1 {{ font-family: Orbitron, sans-serif; font-weight: 800; letter-spacing: .25em; color: #00f0ff; margin: 0;
-  text-shadow: 0 0 12px rgba(0,240,255,.7); }}
-.sub {{ color: #5c7085; letter-spacing: .15em; margin: 6px 0 28px; }}
-.kpis {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin-bottom: 24px; }}
-.kpi, .panel {{ background: rgba(10,16,28,.85); border: 1px solid rgba(0,240,255,.25); border-radius: 4px;
-  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px)); }}
-.kpi {{ padding: 18px; border-color: var(--c); box-shadow: inset 0 0 24px -12px var(--c); }}
-.kpi .v {{ font-family: Orbitron, sans-serif; font-size: 30px; color: var(--c); text-shadow: 0 0 10px var(--c); }}
-.kpi .l {{ font-size: 12px; text-transform: uppercase; letter-spacing: .12em; margin-top: 6px; }}
-.panel {{ padding: 8px; margin-bottom: 20px; }}
+:root {{ --bg: #f6f7f8; --surface: #fff; --fg: #172026; --muted: #56636c; --line: #d5dbdf; color-scheme: light; }}
+@media (prefers-color-scheme: dark) {{
+  :root {{ --bg: #0f1418; --surface: #161d22; --fg: #e3e9ec; --muted: #9aa8b1; --line: #2b363d; color-scheme: dark; }}
+}}
+body {{ margin: 0; background: var(--bg); color: var(--fg); font: 400 16px/1.55 'IBM Plex Sans', Arial, sans-serif; }}
+h1, h2 {{ font-family: Archivo, Arial, sans-serif; margin: 0; letter-spacing: -0.01em; }}
+h1 {{ font-size: clamp(2.1rem, 5vw, 3.3rem); font-weight: 800; line-height: 1.05; }}
+h2 {{ font-size: clamp(1.45rem, 3vw, 1.9rem); font-weight: 700; }}
+main {{ max-width: 1080px; margin: 0 auto; display: grid; gap: 56px; padding: 40px 16px 72px; }}
+main > *, section > * {{ min-width: 0; }}
+section {{ display: grid; gap: 16px; }}
+.sec-head {{ display: grid; gap: 8px; }}
+.eyebrow {{ font: 0.76rem 'IBM Plex Mono', monospace; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }}
+.grid {{ display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); }}
+.stat, .panel {{ background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }}
+.stat {{ display: grid; gap: 4px; padding: 14px 16px; }}
+.stat b {{ font: 700 1.7rem/1.1 Archivo, Arial, sans-serif; font-variant-numeric: tabular-nums; }}
+.stat span {{ font-size: 0.9rem; color: var(--muted); }}
+.panel {{ padding: 8px; }}
 </style></head>
 <body><main>
-<h1>BIOMETRICS</h1>
-<div class="sub">&gt; forrás: Health Connect · utolsó adat: {last}</div>
-<div class="kpis">{kpis}</div>
+<header class="sec-head"><div class="eyebrow">Health Connect · utolsó adat: {last}</div><h1>Biometrics</h1></header>
+<div class="grid">{kpis}</div>
 {charts}
 </main></body></html>
 """
-
 
 if __name__ == '__main__':
     zip_bytes, exported = download_latest_export(os.environ['HC_EXPORT_FOLDER_ID'], os.environ['GDRIVE_SA_KEY'])
