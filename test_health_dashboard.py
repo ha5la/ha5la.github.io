@@ -8,6 +8,7 @@ from datetime import date
 import health_dashboard as hd
 
 PUSHUP = 64
+MODERATE, VIGOROUS = 0, 1
 DAY = date(2026, 11, 24).toordinal() - date(1970, 1, 1).toordinal()
 
 
@@ -20,6 +21,7 @@ SCHEMA = '''
         CREATE TABLE distance_record_table (app_info_id INTEGER, local_date INTEGER, distance REAL);
         CREATE TABLE active_calories_burned_record_table (app_info_id INTEGER, local_date INTEGER, energy REAL);
         CREATE TABLE total_calories_burned_record_table (app_info_id INTEGER, local_date INTEGER, energy REAL);
+        CREATE TABLE activity_intensity_record_table (local_date INTEGER, type INTEGER, start_time INTEGER, end_time INTEGER);
 '''
 
 
@@ -114,6 +116,30 @@ class RestDaysTest(unittest.TestCase):
             date(2026, 11, 1): 5, date(2026, 11, 2): 0, date(2026, 11, 3): 2, date(2026, 11, 4): 0})
 
 
+def add_intensity_minute(db, local_date, kind):
+    db.execute('INSERT INTO activity_intensity_record_table VALUES (?, ?, ?, ?)',
+               (local_date, kind, 1790089980000, 1790089980000 + 60001))
+
+
+class ActiveMinutesTest(unittest.TestCase):
+    def test_should_count_vigorous_minutes_double(self):
+        db = make_db()
+        add_intensity_minute(db, DAY, MODERATE)
+        add_intensity_minute(db, DAY, MODERATE)
+        add_intensity_minute(db, DAY, VIGOROUS)
+        self.assertEqual(hd.daily_active_minutes(db), {date(2026, 11, 24): 4})
+
+
+class WeeklyTotalsTest(unittest.TestCase):
+    def test_should_sum_full_weeks_ending_on_last_day_oldest_first(self):
+        values = {date(2026, 11, d): d for d in range(1, 16)}
+        self.assertEqual(hd.weekly_totals(values, 12), [sum(range(2, 9)), sum(range(9, 16))])
+
+    def test_should_keep_only_the_most_recent_weeks(self):
+        values = {date(2026, 11, d): 10 for d in range(1, 22)}
+        self.assertEqual(hd.weekly_totals(values, 2), [70, 70])
+
+
 class WeeklyTrendTest(unittest.TestCase):
     def test_should_compare_last_seven_day_average_with_previous_seven(self):
         values = {date(2026, 11, d): 10 for d in range(1, 8)} | {date(2026, 11, d): 12 for d in range(8, 15)}
@@ -139,6 +165,7 @@ class RenderTest(unittest.TestCase):
         db.execute("INSERT INTO health_data_category_priority_table VALUES (1, '4')")
         add_steps(db, PHONE, DAY, 1000)
         db.execute('INSERT INTO distance_record_table VALUES (?, ?, ?)', (PHONE, DAY, 800))
+        add_intensity_minute(db, DAY, VIGOROUS)
         add_session(db, DAY, (PUSHUP, 50))
         add_session(db, DAY, (PUSHUP, 20), app=hd.SQUAT_APP)
         add_session(db, DAY + 1, (PUSHUP, 25), app=hd.SQUAT_APP)
@@ -149,6 +176,7 @@ class RenderTest(unittest.TestCase):
         self.assertIn('<dt>Összesen</dt><dd>45<small>2026. nov. 24. óta</small></dd>', card)
         self.assertIn('<dt>Legjobb nap</dt><dd>25 · 2026. nov. 25.</dd>', card)
         self.assertIn('title="2026. nov. 25.: 25"', html)
+        self.assertIn('<b>2</b> / 150 perc', html)
         self.assertIn('<a href="https://github.com/ha5la/ha5la.github.io/commit/c804582abcdef">c804582</a>', html)
 
 

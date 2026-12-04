@@ -49,6 +49,13 @@ def daily_activity(db, table, column):
     return {to_date(d): total for d, (_, total) in best.items()}
 
 
+def daily_active_minutes(db):
+    rows = db.execute('''
+        SELECT local_date, SUM((end_time - start_time) * CASE type WHEN 1 THEN 2 ELSE 1 END)
+        FROM activity_intensity_record_table GROUP BY local_date''')
+    return {to_date(d): round(ms / 60000) for d, ms in rows}
+
+
 def open_export(zip_bytes):
     with zipfile.ZipFile(BytesIO(zip_bytes)) as z:
         db_bytes = z.read('health_connect_export.db')
@@ -75,6 +82,13 @@ def weekly_trend(values):
 
 def change(current, previous):
     return round((current / previous - 1) * 100) if previous else None
+
+
+def weekly_totals(values, weeks):
+    end, start = max(values), min(values)
+    full_weeks = min(weeks, ((end - start).days + 1) // 7)
+    return [sum(v for d, v in values.items() if 7 * k <= (end - d).days < 7 * (k + 1))
+            for k in reversed(range(full_weeks))]
 
 
 def cumulative(values):
@@ -208,6 +222,29 @@ def month_grid(values, year, month, unit, scale, decimals):
             f'<div class="days">{"".join(f"<i>{w}</i>" for w in ("H", "K", "Sz", "Cs", "P", "Sz", "V"))}{cells}</div></div>')
 
 
+def goal(minutes, target=150):
+    end = max(minutes)
+    now = sum(v for d, v in minutes.items() if (end - d).days < 7)
+    weeks = weekly_totals(minutes, 12)
+    status = '<span class="pill ok">✓ teljesítve</span>' if now >= target else \
+        f'<span class="pill neutral">még {target - now} perc</span>'
+    top = max(weeks + [now, target]) * 1.1
+    bars = ''.join(f'<rect class="{"ok" if w >= target else "old"}" x="{i * 20 + 3}" y="{60 - 60 * w / top:.1f}" '
+                   f'width="14" height="{60 * w / top:.1f}"><title>{w} perc</title></rect>' for i, w in enumerate(weeks))
+    target_y = 60 - 60 * target / top
+    return (f'<article class="card goal"><h3>WHO heti mozgáscél · utolsó 7 nap</h3>'
+            f'<div class="big"><b>{now}</b> / {target} perc '
+            f'{trend_pill(change(now, weeks[-2]) if len(weeks) >= 2 else None)} {status}</div>'
+            f'<div class="meter"><span style="width:{min(now / target, 1) * 100:.0f}%"></span></div>'
+            f'<svg class="weeks" viewBox="0 0 {len(weeks) * 20} 60" preserveAspectRatio="none">{bars}'
+            f'<line x1="0" x2="{len(weeks) * 20}" y1="{target_y:.1f}" y2="{target_y:.1f}"/></svg>'
+            '<p class="note">Mérsékelt perc ×1, intenzív perc ×2 · oszlopok: az utolsó hetek (zöld: cél teljesítve), '
+            'vonal: 150 perc</p>'
+            '<p class="why">A WHO hetente legalább 150 perc mérsékelt vagy 75 perc intenzív mozgást ajánl. Aki ennyit '
+            'sem mozog, annál 20–30%-kal magasabb a halálozási kockázat. <b>A cél heti 150 perc, és innen minden '
+            'perc ráadás.</b></p></article>')
+
+
 def calendar(activities):
     tabs, panels = '', ''
     for n, a in enumerate(activities):
@@ -233,6 +270,7 @@ def render(db, exported, commit):
     distance = complete_days(daily_activity(db, 'distance_record_table', 'distance'), exported)
     active = complete_days(daily_activity(db, 'active_calories_burned_record_table', 'energy'), exported)
     total = complete_days(daily_activity(db, 'total_calories_burned_record_table', 'energy'), exported)
+    active_minutes = with_rest_days(daily_active_minutes(db), exported)
 
     steps_days = sorted(steps)
 
@@ -272,7 +310,7 @@ def render(db, exported, commit):
     ]
     cards = ''.join(card(**a) for a in activities)
     last = max(pushups | steps)
-    return TEMPLATE.format(commit=commit, commit_url=COMMIT_URL + commit, cards=cards, calendar=calendar(activities), charts=charts, last=last)
+    return TEMPLATE.format(goal=goal(active_minutes), commit=commit, commit_url=COMMIT_URL + commit, cards=cards, calendar=calendar(activities), charts=charts, last=last)
 
 
 TEMPLATE = """<!DOCTYPE html>
@@ -314,6 +352,13 @@ section {{ display: grid; gap: 16px; }}
 .why {{ margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--accent-soft); font-size: 0.88rem; }}
 .why b {{ color: var(--accent); }}
 .pill {{ padding: 2px 8px; border-radius: 999px; font: 500 0.78rem 'IBM Plex Mono', monospace; }}
+.neutral {{ color: var(--accent); background: var(--accent-soft); }}
+.meter {{ height: 10px; border-radius: 999px; background: var(--line); overflow: hidden; }}
+.meter span {{ display: block; height: 100%; background: var(--ok); }}
+.weeks {{ width: 100%; height: 64px; }}
+.weeks .old {{ fill: var(--line); }}
+.weeks .ok {{ fill: var(--ok); }}
+.weeks line {{ stroke: var(--fg); stroke-width: 2; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }}
 .ok {{ color: var(--ok); background: var(--ok-soft); }}
 .bad {{ color: var(--bad); background: var(--bad-soft); }}
 .panel {{ padding: 8px; }}
@@ -335,6 +380,7 @@ section {{ display: grid; gap: 16px; }}
 </style></head>
 <body><main>
 <header class="sec-head"><div class="eyebrow">Health Connect · utolsó adat: {last} · szkript: <a href="{commit_url}">{commit:.7}</a></div><h1>Biometrics</h1></header>
+{goal}
 <section><p class="note">Nagy szám: utolsó 7 nap átlaga (kiemelt oszlopok, szaggatott vonal) · címke: változás az előző 7 naphoz képest · grafikon: utolsó 30 nap</p>
 <div class="grid">{cards}</div></section>
 <section><div class="sec-head"><div class="eyebrow">Havonta</div><h2>Naptár</h2></div>
