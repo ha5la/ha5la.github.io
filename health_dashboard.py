@@ -1,6 +1,7 @@
 import json
 import os
 import sqlite3
+import subprocess
 import zipfile
 from calendar import monthrange
 from datetime import date, datetime, timedelta
@@ -15,6 +16,7 @@ EPOCH = date(1970, 1, 1).toordinal()
 PUSHUP_APP, SQUAT_APP = 'app.foxyfitness.pushups', 'app.foxyfitness.squats'
 OUTPUT_FILE = 'health.html'
 DRIVE_FILES = 'https://www.googleapis.com/drive/v3/files'
+COMMIT_URL = 'https://github.com/ha5la/ha5la.github.io/commit/'
 
 ACCENT, NEUTRAL = '#1a8a96', '#8a97a0'
 MONTH_NAMES = 'Január Február Március Április Május Június Július Augusztus Szeptember Október November December'.split()
@@ -224,7 +226,7 @@ def calendar(activities):
     return f'<div class="tabs">{tabs}</div>{panels}'
 
 
-def render(db, exported):
+def render(db, exported, commit):
     pushups = with_rest_days(daily_reps(db, PUSHUP_APP), exported)
     squats = with_rest_days(daily_reps(db, SQUAT_APP), exported)
     steps = complete_days(daily_activity(db, 'steps_record_table', 'count'), exported)
@@ -270,7 +272,7 @@ def render(db, exported):
     ]
     cards = ''.join(card(**a) for a in activities)
     last = max(pushups | steps)
-    return TEMPLATE.format(cards=cards, calendar=calendar(activities), charts=charts, last=last)
+    return TEMPLATE.format(commit=commit, commit_url=COMMIT_URL + commit, cards=cards, calendar=calendar(activities), charts=charts, last=last)
 
 
 TEMPLATE = """<!DOCTYPE html>
@@ -293,6 +295,7 @@ main > *, section > * {{ min-width: 0; }}
 section {{ display: grid; gap: 16px; }}
 .sec-head {{ display: grid; gap: 8px; }}
 .eyebrow {{ font: 0.76rem 'IBM Plex Mono', monospace; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }}
+.eyebrow a {{ color: inherit; text-transform: none; }}
 .grid {{ display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); }}
 .card, .panel {{ background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }}
 .card {{ display: grid; gap: 8px; padding: 16px 18px; }}
@@ -331,7 +334,7 @@ section {{ display: grid; gap: 16px; }}
 .d.none {{ background: none; border: 1px dashed var(--line); }}
 </style></head>
 <body><main>
-<header class="sec-head"><div class="eyebrow">Health Connect · utolsó adat: {last}</div><h1>Biometrics</h1></header>
+<header class="sec-head"><div class="eyebrow">Health Connect · utolsó adat: {last} · szkript: <a href="{commit_url}">{commit:.7}</a></div><h1>Biometrics</h1></header>
 <section><p class="note">Nagy szám: utolsó 7 nap átlaga (kiemelt oszlopok, szaggatott vonal) · címke: változás az előző 7 naphoz képest · grafikon: utolsó 30 nap</p>
 <div class="grid">{cards}</div></section>
 <section><div class="sec-head"><div class="eyebrow">Havonta</div><h2>Naptár</h2></div>
@@ -359,5 +362,6 @@ document.addEventListener('click', e => {{
 
 if __name__ == '__main__':
     zip_bytes, exported = download_latest_export(os.environ['HC_EXPORT_FOLDER_ID'], os.environ['GDRIVE_SA_KEY'])
+    commit = subprocess.run(['git', 'rev-parse', 'HEAD'], capture_output=True, text=True, check=True).stdout.strip()
     with open(OUTPUT_FILE, 'w') as f:
-        f.write(render(open_export(zip_bytes), exported))
+        f.write(render(open_export(zip_bytes), exported, commit))

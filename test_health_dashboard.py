@@ -142,13 +142,14 @@ class RenderTest(unittest.TestCase):
         add_session(db, DAY, (PUSHUP, 50))
         add_session(db, DAY, (PUSHUP, 20), app=hd.SQUAT_APP)
         add_session(db, DAY + 1, (PUSHUP, 25), app=hd.SQUAT_APP)
-        html = hd.render(db, date(2026, 11, 27))
+        html = hd.render(db, date(2026, 11, 27), 'c804582abcdef')
         self.assertIn('<h2>Guggolás</h2>', html)
         card = html[html.index('<h3>Guggolás</h3>'):]
         card = card[:card.index('</article>')]
         self.assertIn('<dt>Összesen</dt><dd>45<small>2026. nov. 24. óta</small></dd>', card)
         self.assertIn('<dt>Legjobb nap</dt><dd>25 · 2026. nov. 25.</dd>', card)
         self.assertIn('title="2026. nov. 25.: 25"', html)
+        self.assertIn('<a href="https://github.com/ha5la/ha5la.github.io/commit/c804582abcdef">c804582</a>', html)
 
 
 def make_db_at(path):
