@@ -140,7 +140,7 @@ def fmt(x, decimals=0):
 
 
 def hu_date(d):
-    return f'{MONTHS[d.month - 1]} {d.day}.'
+    return f'{d.year}. {MONTHS[d.month - 1]} {d.day}.'
 
 
 def sparkline(values, days=30):
@@ -168,7 +168,7 @@ def card(title, values, why, unit='', scale=1, decimals=0):
     return (f'<article class="card"><h3>{title}</h3>'
             f'<div class="big"><b>{fmt(avg / scale, decimals)}</b> {unit}/nap {trend_pill(change)}</div>'
             f'{sparkline(values)}'
-            f'<dl><div><dt>Összesen</dt><dd>{fmt(sum(values.values()) / scale)}{suffix}<small>{min(values).year}. {hu_date(min(values))} óta</small></dd></div>'
+            f'<dl><div><dt>Összesen</dt><dd>{fmt(sum(values.values()) / scale)}{suffix}<small>{hu_date(min(values))} óta</small></dd></div>'
             f'<div><dt>Legjobb nap</dt><dd>{fmt(values[best] / scale, decimals)}{suffix} · {hu_date(best)}</dd></div></dl>'
             f'<p class="why">{why}</p></article>')
 
