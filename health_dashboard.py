@@ -309,13 +309,13 @@ def heatmap(rows, end, days=90):
             insight = f'{noun} {share * 100:.0f}%-a {start}–{stop} óra között volt.'
         else:
             insight = f'Az utolsó {days} napban nincs adat.'
-        cells = ''.join(f'<i>{h}</i>' if h % 3 == 0 else '<i></i>' for h in range(24))
-        for wd, row in enumerate(means):
-            cells += f'<b>{WEEKDAYS[wd]}</b>' + ''.join(
-                f'<span style="--i:{v / top * 100 if top else 0:.0f}%" '
-                f'title="{WEEKDAYS[wd]} {h}–{h + 1} óra: átlag {compact(v, 0)}"></span>' for h, v in enumerate(row))
+        cells = ''.join(f'<b>{w}</b>' for w in WEEKDAYS)
+        for h in range(24):
+            cells += (f'<i>{h}</i>' if h % 3 == 0 else '<i></i>') + ''.join(
+                f'<span style="--i:{means[wd][h] / top * 100 if top else 0:.0f}%" '
+                f'title="{w} {h}–{h + 1} óra: átlag {compact(means[wd][h], 0)}"></span>' for wd, w in enumerate(WEEKDAYS))
         tabs += f'<button class="tab" data-tab="{n}" aria-selected="{str(n == 0).lower()}">{title}</button>'
-        panels += (f'<div data-panel="{n}"{"" if n == 0 else " hidden"}><p class="insight">{insight}</p>'
+        panels += (f'<div class="hpanel" data-panel="{n}"{"" if n == 0 else " hidden"}><p class="insight">{insight}</p>'
                    f'<div class="hours"><b></b>{cells}</div></div>')
     return f'<div class="tabs">{tabs}</div>{panels}'
 
@@ -449,11 +449,13 @@ section {{ display: grid; gap: 16px; }}
 .ok {{ color: var(--ok); background: var(--ok-soft); }}
 .bad {{ color: var(--bad); background: var(--bad-soft); }}
 .panel {{ padding: 8px; }}
-.insight {{ margin: 0 0 12px; font: 700 1.15rem Archivo, Arial, sans-serif; }}
-.hours {{ display: grid; grid-template-columns: 2.2em repeat(24, minmax(0, 1fr)); gap: 2px; }}
-.hours i {{ font: normal 0.66rem 'IBM Plex Mono', monospace; color: var(--muted); }}
-.hours b {{ font: 500 0.72rem 'IBM Plex Mono', monospace; color: var(--muted); align-self: center; }}
-.hours span {{ height: 22px; border-radius: 3px; background: color-mix(in srgb, var(--accent) var(--i), var(--bg)); }}
+[hidden] {{ display: none !important; }}
+.hpanel {{ display: grid; gap: 12px; }}
+.insight {{ margin: 0; font: 700 1.15rem Archivo, Arial, sans-serif; }}
+.hours {{ display: grid; grid-template-columns: 2em repeat(7, minmax(0, 1fr)); gap: 2px; max-width: 480px; }}
+.hours i {{ font: normal 0.66rem/14px 'IBM Plex Mono', monospace; color: var(--muted); }}
+.hours b {{ font: 500 0.72rem 'IBM Plex Mono', monospace; color: var(--muted); text-align: center; }}
+.hours span {{ height: 14px; border-radius: 3px; background: color-mix(in srgb, var(--accent) var(--i), var(--bg)); }}
 .tabs {{ display: flex; flex-wrap: wrap; gap: 8px; }}
 .tab, .ynav button {{ padding: 8px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--fg); font: 500 0.92rem 'IBM Plex Sans', Arial, sans-serif; cursor: pointer; }}
 .tab[aria-selected="true"] {{ background: var(--fg); color: var(--bg); border-color: var(--fg); }}

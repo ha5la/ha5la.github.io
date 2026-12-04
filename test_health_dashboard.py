@@ -191,6 +191,15 @@ class WeekdayHourTest(unittest.TestCase):
         self.assertEqual(hd.peak_block([row] + [[0] * 24] * 6), (7, 8, 1))
 
 
+class HeatmapTest(unittest.TestCase):
+    def test_should_put_weekdays_in_columns_and_hours_in_rows(self):
+        tuesday = date(2026, 11, 24)
+        html = hd.heatmap([('Lépés', 'A lépéseid', {(tuesday, 0): 7})], tuesday, 7)
+        header = '<b></b>' + ''.join(f'<b>{w}</b>' for w in hd.WEEKDAYS)
+        self.assertIn(header + '<i>0</i><span style="--i:0%" title="H 0–1 óra: átlag 0"></span>'
+                      '<span style="--i:100%" title="K 0–1 óra: átlag 7"></span>', html)
+
+
 class GoalTest(unittest.TestCase):
     def test_should_label_each_week_column_with_its_total_and_start_day(self):
         html = hd.goal({date(2026, 11, d): 30 for d in range(1, 15)})
