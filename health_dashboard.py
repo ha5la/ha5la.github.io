@@ -168,7 +168,7 @@ def card(title, values, why, unit='', scale=1, decimals=0):
     return (f'<article class="card"><h3>{title}</h3>'
             f'<div class="big"><b>{fmt(avg / scale, decimals)}</b> {unit}/nap {trend_pill(change)}</div>'
             f'{sparkline(values)}'
-            f'<dl><div><dt>Összesen · {min(values).year}. {hu_date(min(values))} óta</dt><dd>{fmt(sum(values.values()) / scale)}{suffix}</dd></div>'
+            f'<dl><div><dt>Összesen</dt><dd>{fmt(sum(values.values()) / scale)}{suffix}<small>{min(values).year}. {hu_date(min(values))} óta</small></dd></div>'
             f'<div><dt>Legjobb nap</dt><dd>{fmt(values[best] / scale, decimals)}{suffix} · {hu_date(best)}</dd></div></dl>'
             f'<p class="why">{why}</p></article>')
 
@@ -307,6 +307,7 @@ section {{ display: grid; gap: 16px; }}
 .card dl {{ display: flex; gap: 24px; margin: 0; padding-top: 8px; border-top: 1px solid var(--line); }}
 .card dt {{ font-size: 0.8rem; color: var(--muted); }}
 .card dd {{ margin: 0; font-weight: 500; font-variant-numeric: tabular-nums; }}
+.card dd small {{ display: block; font-size: 0.72rem; font-weight: 400; color: var(--muted); opacity: 0.8; }}
 .why {{ margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--accent-soft); font-size: 0.88rem; }}
 .why b {{ color: var(--accent); }}
 .pill {{ padding: 2px 8px; border-radius: 999px; font: 500 0.78rem 'IBM Plex Mono', monospace; }}

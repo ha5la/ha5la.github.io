@@ -146,7 +146,7 @@ class RenderTest(unittest.TestCase):
         self.assertIn('<h2>Guggolás</h2>', html)
         card = html[html.index('<h3>Guggolás</h3>'):]
         card = card[:card.index('</article>')]
-        self.assertIn('<dt>Összesen · 2026. nov. 24. óta</dt><dd>45</dd>', card)
+        self.assertIn('<dt>Összesen</dt><dd>45<small>2026. nov. 24. óta</small></dd>', card)
         self.assertIn('<dt>Legjobb nap</dt><dd>25 · nov. 25.</dd>', card)
         self.assertIn('title="nov. 25.: 25"', html)
 
