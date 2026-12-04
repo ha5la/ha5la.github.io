@@ -13,6 +13,7 @@ from google.auth.transport.requests import AuthorizedSession
 from google.oauth2 import service_account
 
 EPOCH = date(1970, 1, 1).toordinal()
+LOCAL_HOUR = '(start_time / 1000 + start_zone_offset) / 3600 % 24'
 PUSHUP_APP, SQUAT_APP = 'app.foxyfitness.pushups', 'app.foxyfitness.squats'
 OUTPUT_FILE = 'health.html'
 DRIVE_FILES = 'https://www.googleapis.com/drive/v3/files'
@@ -20,6 +21,7 @@ COMMIT_URL = 'https://github.com/ha5la/ha5la.github.io/commit/'
 
 ACCENT, NEUTRAL = '#1a8a96', '#8a97a0'
 MONTH_NAMES = 'Január Február Március Április Május Június Július Augusztus Szeptember Október November December'.split()
+WEEKDAYS = 'H K Sze Cs P Szo V'.split()
 MONTHS = 'jan. febr. márc. ápr. máj. jún. júl. aug. szept. okt. nov. dec.'.split()
 
 
@@ -60,6 +62,50 @@ def daily_active_minutes(db):
         SELECT local_date, SUM((end_time - start_time) * CASE type WHEN 1 THEN 2 ELSE 1 END)
         FROM activity_intensity_record_table GROUP BY local_date''')
     return {to_date(d): round(ms / 60000) for d, ms in rows}
+
+
+def hourly_reps(db, app):
+    rows = db.execute(f'''
+        SELECT s.local_date, {LOCAL_HOUR}, SUM(g.repetitions_count)
+        FROM exercise_session_record_table s JOIN exercise_segments_table g ON g.parent_key = s.row_id
+        JOIN application_info_table a ON a.row_id = s.app_info_id
+        WHERE a.package_name = ?
+        GROUP BY 1, 2''', (app,))
+    return {(to_date(d), h): reps for d, h, reps in rows}
+
+
+def hourly_activity(db, table, column):
+    sources = day_sources(db, table)
+    return {(to_date(d), h): total for app, d, h, total in db.execute(
+        f'SELECT app_info_id, local_date, {LOCAL_HOUR}, SUM({column}) FROM {table} GROUP BY 1, 2, 3')
+        if sources.get(d) == app}
+
+
+def hourly_active_minutes(db):
+    rows = db.execute(f'''
+        SELECT local_date, {LOCAL_HOUR}, SUM((end_time - start_time) * CASE type WHEN 1 THEN 2 ELSE 1 END)
+        FROM activity_intensity_record_table GROUP BY 1, 2''')
+    return {(to_date(d), h): round(ms / 60000) for d, h, ms in rows}
+
+
+def weekday_hour_means(hourly, end, days):
+    weekdays = [(end - timedelta(i)).weekday() for i in range(days)]
+    sums = [[0] * 24 for _ in range(7)]
+    for (d, h), v in hourly.items():
+        if 0 <= (end - d).days < days:
+            sums[d.weekday()][h] += v
+    return [[v / weekdays.count(wd) for v in row] for wd, row in enumerate(sums)]
+
+
+def peak_block(means, width=4):
+    by_hour = [sum(row[h] for row in means) for h in range(24)]
+    start = max(range(25 - width), key=lambda h: sum(by_hour[h:h + width]))
+    end = start + width
+    while not by_hour[start]:
+        start += 1
+    while not by_hour[end - 1]:
+        end -= 1
+    return start, end, sum(by_hour[start:end]) / sum(by_hour)
 
 
 def open_export(zip_bytes):
@@ -253,6 +299,27 @@ def goal(minutes, target=150):
             'perc ráadás.</b></p></article>')
 
 
+def heatmap(rows, end, days=90):
+    tabs, panels = '', ''
+    for n, (title, noun, hourly) in enumerate(rows):
+        means = weekday_hour_means(hourly, end, days)
+        top = max(map(max, means))
+        if top:
+            start, stop, share = peak_block(means)
+            insight = f'{noun} {share * 100:.0f}%-a {start}–{stop} óra között volt.'
+        else:
+            insight = f'Az utolsó {days} napban nincs adat.'
+        cells = ''.join(f'<i>{h}</i>' if h % 3 == 0 else '<i></i>' for h in range(24))
+        for wd, row in enumerate(means):
+            cells += f'<b>{WEEKDAYS[wd]}</b>' + ''.join(
+                f'<span style="--i:{v / top * 100 if top else 0:.0f}%" '
+                f'title="{WEEKDAYS[wd]} {h}–{h + 1} óra: átlag {compact(v, 0)}"></span>' for h, v in enumerate(row))
+        tabs += f'<button class="tab" data-tab="{n}" aria-selected="{str(n == 0).lower()}">{title}</button>'
+        panels += (f'<div data-panel="{n}"{"" if n == 0 else " hidden"}><p class="insight">{insight}</p>'
+                   f'<div class="hours"><b></b>{cells}</div></div>')
+    return f'<div class="tabs">{tabs}</div>{panels}'
+
+
 def calendar(activities):
     tabs, panels = '', ''
     for n, a in enumerate(activities):
@@ -279,6 +346,12 @@ def render(db, exported, commit):
     active = complete_days(daily_activity(db, 'active_calories_burned_record_table', 'energy'), exported)
     total = complete_days(daily_activity(db, 'total_calories_burned_record_table', 'energy'), exported)
     active_minutes = with_rest_days(daily_active_minutes(db), exported)
+    hours = heatmap([
+        ('Fekvőtámasz', 'A fekvőtámaszaid', hourly_reps(db, PUSHUP_APP)),
+        ('Guggolás', 'A guggolásaid', hourly_reps(db, SQUAT_APP)),
+        ('Lépés', 'A lépéseid', hourly_activity(db, 'steps_record_table', 'count')),
+        ('Aktív percek', 'Az aktív perceid', hourly_active_minutes(db)),
+    ], exported - timedelta(1))
 
     steps_days = sorted(steps)
 
@@ -318,7 +391,7 @@ def render(db, exported, commit):
     ]
     cards = ''.join(card(**a) for a in activities)
     last = max(pushups | steps)
-    return TEMPLATE.format(goal=goal(active_minutes), commit=commit, commit_url=COMMIT_URL + commit, cards=cards, calendar=calendar(activities), charts=charts, last=last)
+    return TEMPLATE.format(hours=hours, goal=goal(active_minutes), commit=commit, commit_url=COMMIT_URL + commit, cards=cards, calendar=calendar(activities), charts=charts, last=last)
 
 
 TEMPLATE = """<!DOCTYPE html>
@@ -376,6 +449,11 @@ section {{ display: grid; gap: 16px; }}
 .ok {{ color: var(--ok); background: var(--ok-soft); }}
 .bad {{ color: var(--bad); background: var(--bad-soft); }}
 .panel {{ padding: 8px; }}
+.insight {{ margin: 0 0 12px; font: 700 1.15rem Archivo, Arial, sans-serif; }}
+.hours {{ display: grid; grid-template-columns: 2.2em repeat(24, minmax(0, 1fr)); gap: 2px; }}
+.hours i {{ font: normal 0.66rem 'IBM Plex Mono', monospace; color: var(--muted); }}
+.hours b {{ font: 500 0.72rem 'IBM Plex Mono', monospace; color: var(--muted); align-self: center; }}
+.hours span {{ height: 22px; border-radius: 3px; background: color-mix(in srgb, var(--accent) var(--i), var(--bg)); }}
 .tabs {{ display: flex; flex-wrap: wrap; gap: 8px; }}
 .tab, .ynav button {{ padding: 8px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--fg); font: 500 0.92rem 'IBM Plex Sans', Arial, sans-serif; cursor: pointer; }}
 .tab[aria-selected="true"] {{ background: var(--fg); color: var(--bg); border-color: var(--fg); }}
@@ -400,6 +478,9 @@ section {{ display: grid; gap: 16px; }}
 <section><div class="sec-head"><div class="eyebrow">Havonta</div><h2>Naptár</h2></div>
 <p class="note">Minél sötétebb a nap, annál többet mozogtál · címke: napi átlag az előző hónaphoz képest · rámutatva a pontos érték</p>
 {calendar}</section>
+<section><div class="sec-head"><div class="eyebrow">Az utolsó 90 nap</div><h2>Napszakok</h2></div>
+<p class="note">Egy cella = a hét adott napjának egy órája · minél sötétebb, annál többet mozogtál akkor átlagosan · rámutatva a pontos átlag</p>
+{hours}</section>
 {charts}
 </main>
 <script>
@@ -407,8 +488,9 @@ document.addEventListener('click', e => {{
   const t = e.target.closest('[data-tab], [data-go]');
   if (!t) return;
   if (t.dataset.tab) {{
-    document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', b === t));
-    document.querySelectorAll('[data-panel]').forEach(p => p.hidden = p.dataset.panel !== t.dataset.tab);
+    const section = t.closest('section');
+    section.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', b === t));
+    section.querySelectorAll('[data-panel]').forEach(p => p.hidden = p.dataset.panel !== t.dataset.tab);
   }} else {{
     const year = t.closest('.year');
     const next = t.dataset.go < 0 ? year.previousElementSibling : year.nextElementSibling;

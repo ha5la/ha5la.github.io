@@ -3,7 +3,7 @@ import sqlite3
 import tempfile
 import unittest
 import zipfile
-from datetime import date
+from datetime import date, timedelta
 
 import health_dashboard as hd
 
@@ -14,14 +14,17 @@ DAY = date(2026, 11, 24).toordinal() - date(1970, 1, 1).toordinal()
 
 SCHEMA = '''
         CREATE TABLE application_info_table (row_id INTEGER PRIMARY KEY, package_name TEXT UNIQUE);
-        CREATE TABLE exercise_session_record_table (row_id INTEGER PRIMARY KEY, app_info_id INTEGER, local_date INTEGER);
+        CREATE TABLE exercise_session_record_table (row_id INTEGER PRIMARY KEY, app_info_id INTEGER, local_date INTEGER,
+                                                    start_time INTEGER DEFAULT 0, start_zone_offset INTEGER DEFAULT 0);
         CREATE TABLE exercise_segments_table (parent_key INTEGER, segment_type INTEGER, repetitions_count INTEGER);
         CREATE TABLE health_data_category_priority_table (health_data_category INTEGER, app_id_priority_order TEXT);
-        CREATE TABLE steps_record_table (app_info_id INTEGER, local_date INTEGER, count INTEGER);
+        CREATE TABLE steps_record_table (app_info_id INTEGER, local_date INTEGER, count INTEGER,
+                                         start_time INTEGER DEFAULT 0, start_zone_offset INTEGER DEFAULT 0);
         CREATE TABLE distance_record_table (app_info_id INTEGER, local_date INTEGER, distance REAL);
         CREATE TABLE active_calories_burned_record_table (app_info_id INTEGER, local_date INTEGER, energy REAL);
         CREATE TABLE total_calories_burned_record_table (app_info_id INTEGER, local_date INTEGER, energy REAL);
-        CREATE TABLE activity_intensity_record_table (local_date INTEGER, type INTEGER, start_time INTEGER, end_time INTEGER);
+        CREATE TABLE activity_intensity_record_table (local_date INTEGER, type INTEGER, start_time INTEGER, end_time INTEGER,
+                                                      start_zone_offset INTEGER DEFAULT 0);
 '''
 
 
@@ -29,11 +32,16 @@ def make_db():
     return make_db_at(':memory:')
 
 
-def add_session(db, local_date, *segments, app=hd.PUSHUP_APP):
+def local_time(local_date, hour, offset_hours=1):
+    return ((local_date * 24 + hour - offset_hours) * 3600 + 1800) * 1000, offset_hours * 3600
+
+
+def add_session(db, local_date, *segments, app=hd.PUSHUP_APP, hour=0):
     db.execute('INSERT OR IGNORE INTO application_info_table (package_name) VALUES (?)', (app,))
     (app_id,) = db.execute('SELECT row_id FROM application_info_table WHERE package_name = ?', (app,)).fetchone()
-    row_id = db.execute('INSERT INTO exercise_session_record_table (app_info_id, local_date) VALUES (?, ?)',
-                        (app_id, local_date)).lastrowid
+    row_id = db.execute('INSERT INTO exercise_session_record_table '
+                        '(app_info_id, local_date, start_time, start_zone_offset) VALUES (?, ?, ?, ?)',
+                        (app_id, local_date, *local_time(local_date, hour))).lastrowid
     db.executemany('INSERT INTO exercise_segments_table VALUES (?, ?, ?)',
                    [(row_id, kind, reps) for kind, reps in segments])
 
@@ -56,8 +64,9 @@ class DailyRepsTest(unittest.TestCase):
 PHONE, FIT = 4, 6
 
 
-def add_steps(db, app, local_date, count):
-    db.execute('INSERT INTO steps_record_table VALUES (?, ?, ?)', (app, local_date, count))
+def add_steps(db, app, local_date, count, hour=0):
+    db.execute('INSERT INTO steps_record_table VALUES (?, ?, ?, ?, ?)',
+               (app, local_date, count, *local_time(local_date, hour)))
 
 
 class DailyActivityTest(unittest.TestCase):
@@ -116,9 +125,10 @@ class RestDaysTest(unittest.TestCase):
             date(2026, 11, 1): 5, date(2026, 11, 2): 0, date(2026, 11, 3): 2, date(2026, 11, 4): 0})
 
 
-def add_intensity_minute(db, local_date, kind):
-    db.execute('INSERT INTO activity_intensity_record_table VALUES (?, ?, ?, ?)',
-               (local_date, kind, 1790089980000, 1790089980000 + 60001))
+def add_intensity_minute(db, local_date, kind, hour=0):
+    start, offset = local_time(local_date, hour)
+    db.execute('INSERT INTO activity_intensity_record_table VALUES (?, ?, ?, ?, ?)',
+               (local_date, kind, start, start + 60001, offset))
 
 
 class ActiveMinutesTest(unittest.TestCase):
@@ -138,6 +148,47 @@ class WeeklyTotalsTest(unittest.TestCase):
     def test_should_keep_only_the_most_recent_weeks(self):
         values = {date(2026, 11, d): 10 for d in range(1, 22)}
         self.assertEqual(hd.weekly_totals(values, 2), [70, 70])
+
+
+class HourlyTest(unittest.TestCase):
+    def test_should_bucket_sessions_by_local_start_hour(self):
+        db = make_db()
+        add_session(db, DAY, (PUSHUP, 30), hour=21)
+        add_session(db, DAY, (PUSHUP, 10), hour=21)
+        add_session(db, DAY, (PUSHUP, 5), hour=7)
+        self.assertEqual(hd.hourly_reps(db, hd.PUSHUP_APP), {(date(2026, 11, 24), 21): 40, (date(2026, 11, 24), 7): 5})
+
+    def test_should_take_hourly_activity_from_the_days_priority_source_only(self):
+        db = make_db()
+        db.execute("INSERT INTO health_data_category_priority_table VALUES (1, '4,6')")
+        add_steps(db, PHONE, DAY, 100, hour=8)
+        add_steps(db, FIT, DAY, 999, hour=9)
+        self.assertEqual(hd.hourly_activity(db, 'steps_record_table', 'count'), {(date(2026, 11, 24), 8): 100})
+
+    def test_should_count_vigorous_minutes_double_per_hour(self):
+        db = make_db()
+        add_intensity_minute(db, DAY, MODERATE, hour=18)
+        add_intensity_minute(db, DAY, VIGOROUS, hour=18)
+        self.assertEqual(hd.hourly_active_minutes(db), {(date(2026, 11, 24), 18): 3})
+
+
+class WeekdayHourTest(unittest.TestCase):
+    def test_should_average_each_weekday_hour_over_the_window(self):
+        tuesday = date(2026, 11, 24)
+        means = hd.weekday_hour_means({(tuesday, 21): 14, (tuesday - timedelta(14), 21): 99}, tuesday, 14)
+        self.assertEqual(means[1][21], 7)
+        self.assertEqual(sum(map(sum, means)), 7)
+
+    def test_should_find_the_busiest_four_hour_block(self):
+        row = [0] * 24
+        row[8], row[20], row[21], row[22], row[23] = 2, 1.5, 1.5, 1.5, 1.5
+        self.assertEqual(hd.peak_block([row] + [[0] * 24] * 6), (20, 24, 0.75))
+
+
+    def test_should_trim_empty_hours_from_the_block_edges(self):
+        row = [0] * 24
+        row[7] = 3
+        self.assertEqual(hd.peak_block([row] + [[0] * 24] * 6), (7, 8, 1))
 
 
 class GoalTest(unittest.TestCase):
@@ -175,8 +226,8 @@ class RenderTest(unittest.TestCase):
         db.execute('INSERT INTO distance_record_table VALUES (?, ?, ?)', (PHONE, DAY, 800))
         add_intensity_minute(db, DAY, VIGOROUS)
         add_session(db, DAY, (PUSHUP, 50))
-        add_session(db, DAY, (PUSHUP, 20), app=hd.SQUAT_APP)
-        add_session(db, DAY + 1, (PUSHUP, 25), app=hd.SQUAT_APP)
+        add_session(db, DAY, (PUSHUP, 20), app=hd.SQUAT_APP, hour=7)
+        add_session(db, DAY + 1, (PUSHUP, 25), app=hd.SQUAT_APP, hour=7)
         html = hd.render(db, date(2026, 11, 27), 'c804582abcdef')
         self.assertIn('<h2>Guggolás</h2>', html)
         card = html[html.index('<h3>Guggolás</h3>'):]
@@ -184,6 +235,7 @@ class RenderTest(unittest.TestCase):
         self.assertIn('<dt>Összesen</dt><dd>45<small>2026. nov. 24. óta</small></dd>', card)
         self.assertIn('<dt>Legjobb nap</dt><dd>25 · 2026. nov. 25.</dd>', card)
         self.assertIn('title="2026. nov. 25.: 25"', html)
+        self.assertIn('A guggolásaid 100%-a 7–8 óra között volt', html)
         self.assertIn('<b>2</b> / 150 perc', html)
         self.assertIn('<a href="https://github.com/ha5la/ha5la.github.io/commit/c804582abcdef">c804582</a>', html)
 
