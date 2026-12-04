@@ -119,6 +119,10 @@ class WeeklyTrendTest(unittest.TestCase):
         values = {date(2026, 11, d): 10 for d in range(1, 8)} | {date(2026, 11, d): 12 for d in range(8, 15)}
         self.assertEqual(hd.weekly_trend(values), (12, 20))
 
+    def test_should_have_no_change_after_a_week_of_rest(self):
+        values = {date(2026, 11, d): 0 for d in range(1, 8)} | {date(2026, 11, d): 30 for d in range(8, 15)}
+        self.assertEqual(hd.weekly_trend(values), (30, None))
+
     def test_should_have_no_change_without_previous_week(self):
         self.assertEqual(hd.weekly_trend({date(2026, 11, 1): 5}), (5, None))
 

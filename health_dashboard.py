@@ -66,9 +66,11 @@ def weekly_trend(values):
     end = max(values)
     avg = window_mean(values, end, 7)
     previous = {d: v for d, v in values.items() if 7 <= (end - d).days < 14}
-    if not previous:
-        return avg, None
-    return avg, round((avg / window_mean(previous, end - timedelta(7), 7) - 1) * 100)
+    return avg, change(avg, window_mean(previous, end - timedelta(7), 7) if previous else 0)
+
+
+def change(current, previous):
+    return round((current / previous - 1) * 100) if previous else None
 
 
 def cumulative(values):
