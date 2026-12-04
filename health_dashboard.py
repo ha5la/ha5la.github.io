@@ -230,7 +230,8 @@ def goal(minutes, target=150):
         f'<span class="pill neutral">még {target - now} perc</span>'
     top = max(weeks + [now, target]) * 1.1
     starts = [end - timedelta(7 * (len(weeks) - i) - 1) for i in range(len(weeks))]
-    columns = ''.join(f'<div class="{"ok" if w >= target else "old"}" style="height:{w / top * 100:.0f}%">'
+    columns = ''.join(f'<div class="{"ok" if w >= target else "old"}" '
+                      f'style="height:{w / top * 100:.0f}%;--f:{min(target / max(w, 1), 1) * 100:.0f}%">'
                       f'<b class="v">{w}</b></div>' for w in weeks)
     labels = ''.join(f'<span class="l">{d.month}. {d.day}.</span>' for d in starts[:-1])
     return (f'<article class="card goal"><h3>WHO heti mozgáscél</h3>'
@@ -240,7 +241,7 @@ def goal(minutes, target=150):
             f'<div class="weeks" style="--t:{target / top * 100:.0f}%">{columns}</div>'
             f'<div class="wlabels">{labels}<span class="l">utolsó 7 nap</span></div>'
             '<p class="note">Egy oszlop = egy hét (7 nap) aktív perce, alatta a hét első napja; a jobb szélső a fenti '
-            'szám · zöld: cél teljesítve · szaggatott vonal: 150 perc · mérsékelt perc ×1, intenzív perc ×2</p>'
+            'szám · zöld: cél teljesítve, halványabb rész: ráadás a 150 perc fölött · szaggatott vonal: 150 perc · mérsékelt perc ×1, intenzív perc ×2</p>'
             '<p class="why">A WHO hetente legalább 150 perc mérsékelt vagy 75 perc intenzív mozgást ajánl. Aki ennyit '
             'sem mozog, annál 20–30%-kal magasabb a halálozási kockázat. <b>A cél heti 150 perc, és innen minden '
             'perc ráadás.</b></p></article>')
@@ -358,11 +359,11 @@ section {{ display: grid; gap: 16px; }}
 .meter span {{ display: block; height: 100%; background: var(--ok); }}
 .weeks, .wlabels {{ display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }}
 .weeks {{ position: relative; height: 90px; margin-top: 18px; align-items: end; }}
-.weeks::after {{ content: ""; position: absolute; left: 0; right: 0; bottom: var(--t); border-top: 2px dashed var(--fg); }}
-.weeks > div {{ position: relative; z-index: 1; border-radius: 3px 3px 0 0; }}
+.weeks::after {{ content: ""; position: absolute; z-index: 1; left: 0; right: 0; bottom: var(--t); border-top: 2px dashed var(--fg); }}
+.weeks > div {{ position: relative; border-radius: 3px 3px 0 0; }}
 .weeks .old {{ background: var(--line); }}
-.weeks .ok {{ background: var(--ok); }}
-.weeks .v {{ position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); padding: 0 3px; background: var(--surface); font: 500 0.72rem 'IBM Plex Mono', monospace; color: var(--fg); }}
+.weeks .ok {{ background: linear-gradient(to top, var(--ok) var(--f), color-mix(in srgb, var(--ok) 40%, var(--surface)) var(--f)); }}
+.weeks .v {{ z-index: 2; position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); padding: 0 3px; background: var(--surface); font: 500 0.72rem 'IBM Plex Mono', monospace; color: var(--fg); }}
 .wlabels .l {{ font: 0.68rem 'IBM Plex Mono', monospace; color: var(--muted); text-align: center; white-space: nowrap; overflow: hidden; }}
 .wlabels .l:last-child {{ color: var(--fg); font-weight: 500; white-space: normal; }}
 @media (max-width: 600px) {{ .weeks > :nth-last-child(n+7), .wlabels > :nth-last-child(n+7) {{ display: none; }} }}

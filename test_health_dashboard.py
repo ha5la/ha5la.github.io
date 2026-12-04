@@ -145,6 +145,7 @@ class GoalTest(unittest.TestCase):
         html = hd.goal({date(2026, 11, d): 30 for d in range(1, 15)})
         self.assertIn('<span class="l">11. 1.</span><span class="l">utolsó 7 nap</span>', html)
         self.assertEqual(html.count('<b class="v">210</b>'), 2)
+        self.assertIn('--f:71%', html)
 
 
 class WeeklyTrendTest(unittest.TestCase):
