@@ -107,17 +107,30 @@ class ExportDayTest(unittest.TestCase):
         self.assertEqual(hd.complete_days(values, date(2026, 11, 24)), {date(2026, 11, 23): 1})
 
 
+class WeeklyTrendTest(unittest.TestCase):
+    def test_should_compare_last_seven_day_average_with_previous_seven(self):
+        values = {date(2026, 11, d): 10 for d in range(1, 8)} | {date(2026, 11, d): 12 for d in range(8, 15)}
+        self.assertEqual(hd.weekly_trend(values), (12, 20))
+
+    def test_should_have_no_change_without_previous_week(self):
+        self.assertEqual(hd.weekly_trend({date(2026, 11, 1): 5}), (5, None))
+
+
 class RenderTest(unittest.TestCase):
     def test_should_show_squat_total(self):
         db = make_db()
         db.execute("INSERT INTO health_data_category_priority_table VALUES (1, '4')")
         add_steps(db, PHONE, DAY, 1000)
+        db.execute('INSERT INTO distance_record_table VALUES (?, ?, ?)', (PHONE, DAY, 800))
         add_session(db, DAY, (PUSHUP, 50))
         add_session(db, DAY, (PUSHUP, 20), app=hd.SQUAT_APP)
         add_session(db, DAY + 1, (PUSHUP, 25), app=hd.SQUAT_APP)
         html = hd.render(db, date(2026, 11, 27))
         self.assertIn('<h2>Guggolás</h2>', html)
-        self.assertIn('<div class="stat"><b>45</b><span>guggolás összesen</span></div>', html)
+        card = html[html.index('<h3>Guggolás</h3>'):]
+        card = card[:card.index('</article>')]
+        self.assertIn('<dt>Összesen</dt><dd>45</dd>', card)
+        self.assertIn('<dt>Legjobb nap</dt><dd>25 · nov. 25.</dd>', card)
 
 
 def make_db_at(path):

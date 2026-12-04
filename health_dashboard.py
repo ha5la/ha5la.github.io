@@ -2,7 +2,7 @@ import json
 import os
 import sqlite3
 import zipfile
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from io import BytesIO
 from zoneinfo import ZoneInfo
 
@@ -16,6 +16,7 @@ OUTPUT_FILE = 'health.html'
 DRIVE_FILES = 'https://www.googleapis.com/drive/v3/files'
 
 ACCENT, NEUTRAL = '#1a8a96', '#8a97a0'
+MONTHS = 'jan. febr. márc. ápr. máj. jún. júl. aug. szept. okt. nov. dec.'.split()
 
 
 def to_date(local_date):
@@ -59,6 +60,15 @@ def window_mean(values, end, days):
 
 def rolling_mean(values, days):
     return [window_mean(values, d, days) for d in sorted(values)]
+
+
+def weekly_trend(values):
+    end = max(values)
+    avg = window_mean(values, end, 7)
+    previous = {d: v for d, v in values.items() if 7 <= (end - d).days < 14}
+    if not previous:
+        return avg, None
+    return avg, round((avg / window_mean(previous, end - timedelta(7), 7) - 1) * 100)
 
 
 def cumulative(values):
@@ -116,8 +126,38 @@ def line(values, name, color, scale=1, **kwargs):
                       line=dict(color=color, width=2.5, shape='spline'), **kwargs)
 
 
-def kpi(label, value):
-    return f'<div class="stat"><b>{value}</b><span>{label}</span></div>'
+def fmt(x, decimals=0):
+    return f'{x:,.{decimals}f}'.replace(',', ' ').replace('.', ',')
+
+
+def hu_date(d):
+    return f'{MONTHS[d.month - 1]} {d.day}.'
+
+
+def sparkline(values, days=30):
+    end = max(values)
+    top = max(v for d, v in values.items() if (end - d).days < days)
+    bars = ''.join(
+        f'<rect class="{"now" if (end - d).days < 7 else "old"}" x="{(days - 1 - (end - d).days) * 10 + 1}" '
+        f'y="{40 - 38 * v / top:.1f}" width="8" height="{38 * v / top:.1f}"/>'
+        for d, v in values.items() if (end - d).days < days)
+    avg_y = 40 - 38 * window_mean(values, end, 7) / top
+    return (f'<svg class="spark" viewBox="0 0 {days * 10} 40" preserveAspectRatio="none">{bars}'
+            f'<line x1="{(days - 7) * 10}" x2="{days * 10}" y1="{avg_y:.1f}" y2="{avg_y:.1f}"/></svg>')
+
+
+def card(title, values, unit='', scale=1, decimals=0):
+    avg, change = weekly_trend(values)
+    best = max(values, key=values.get)
+    suffix = f' {unit}' if unit else ''
+    pill = '' if change is None else \
+        f'<span class="pill {"ok" if change >= 0 else "bad"}">{"▲" if change >= 0 else "▼"} {change:+d}%</span>'
+    return (f'<article class="card"><h3>{title}</h3>'
+            f'<div class="big"><b>{fmt(avg / scale, decimals)}</b> {unit}/nap {pill}</div>'
+            f'{sparkline(values)}'
+            f'<dl><div><dt>Összesen</dt><dd>{fmt(sum(values.values()) / scale)}{suffix}</dd></div>'
+            f'<div><dt>Legjobb nap</dt><dd>{fmt(values[best] / scale, decimals)}{suffix} · {hu_date(best)}</dd></div></dl>'
+            '</article>')
 
 
 def render(db, exported):
@@ -128,8 +168,6 @@ def render(db, exported):
     active = complete_days(daily_activity(db, 'active_calories_burned_record_table', 'energy'), exported)
     total = complete_days(daily_activity(db, 'total_calories_burned_record_table', 'energy'), exported)
 
-    pushup_total, squat_total = sum(pushups.values()), sum(squats.values())
-    best_day = max(pushups, key=pushups.get)
     steps_days = sorted(steps)
 
     figs = [
@@ -148,16 +186,14 @@ def render(db, exported):
                      f'<div class="panel">{f.to_html(full_html=False, include_plotlyjs="cdn" if i == 0 else False)}</div>'
                      '</section>'
                      for i, (unit, title, f) in enumerate(figs))
-    kpis = ''.join([
-        kpi('fekvőtámasz összesen', f'{pushup_total:,}'.replace(',', ' ')),
-        kpi(f'legjobb nap · {best_day}', pushups[best_day]),
-        kpi('edzésnap', len(pushups)),
-        kpi('guggolás összesen', f'{squat_total:,}'.replace(',', ' ')),
-        kpi('átlag lépés / nap', f'{sum(steps.values()) / len(steps):,.0f}'.replace(',', ' ')),
-        kpi('km összesen', f'{sum(distance.values()) / 1000:,.0f}'.replace(',', ' ')),
+    cards = ''.join([
+        card('Fekvőtámasz', pushups),
+        card('Guggolás', squats),
+        card('Lépés', steps),
+        card('Távolság', distance, 'km', scale=1000, decimals=1),
     ])
     last = max(pushups | steps)
-    return TEMPLATE.format(kpis=kpis, charts=charts, last=last)
+    return TEMPLATE.format(cards=cards, charts=charts, last=last)
 
 
 TEMPLATE = """<!DOCTYPE html>
@@ -165,9 +201,11 @@ TEMPLATE = """<!DOCTYPE html>
 <title>Biometrics</title>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@700;800&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet">
 <style>
-:root {{ --bg: #f6f7f8; --surface: #fff; --fg: #172026; --muted: #56636c; --line: #d5dbdf; color-scheme: light; }}
+:root {{ --bg: #f6f7f8; --surface: #fff; --fg: #172026; --muted: #56636c; --line: #d5dbdf; --accent: #0b6e79;
+  --ok: #1f7a4a; --ok-soft: #dff1e6; --bad: #b3261e; --bad-soft: #f9dfdc; color-scheme: light; }}
 @media (prefers-color-scheme: dark) {{
-  :root {{ --bg: #0f1418; --surface: #161d22; --fg: #e3e9ec; --muted: #9aa8b1; --line: #2b363d; color-scheme: dark; }}
+  :root {{ --bg: #0f1418; --surface: #161d22; --fg: #e3e9ec; --muted: #9aa8b1; --line: #2b363d; --accent: #4fc3cf;
+    --ok: #5fcf8f; --ok-soft: #14301f; --bad: #ff8a80; --bad-soft: #3d1a17; color-scheme: dark; }}
 }}
 body {{ margin: 0; background: var(--bg); color: var(--fg); font: 400 16px/1.55 'IBM Plex Sans', Arial, sans-serif; }}
 h1, h2 {{ font-family: Archivo, Arial, sans-serif; margin: 0; letter-spacing: -0.01em; }}
@@ -178,16 +216,29 @@ main > *, section > * {{ min-width: 0; }}
 section {{ display: grid; gap: 16px; }}
 .sec-head {{ display: grid; gap: 8px; }}
 .eyebrow {{ font: 0.76rem 'IBM Plex Mono', monospace; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }}
-.grid {{ display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); }}
-.stat, .panel {{ background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }}
-.stat {{ display: grid; gap: 4px; padding: 14px 16px; }}
-.stat b {{ font: 700 1.7rem/1.1 Archivo, Arial, sans-serif; font-variant-numeric: tabular-nums; }}
-.stat span {{ font-size: 0.9rem; color: var(--muted); }}
+.grid {{ display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); }}
+.card, .panel {{ background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }}
+.card {{ display: grid; gap: 8px; padding: 16px 18px; }}
+.card h3 {{ margin: 0; font: 0.76rem 'IBM Plex Mono', monospace; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }}
+.big {{ display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; color: var(--muted); }}
+.big b {{ font: 700 2rem/1.1 Archivo, Arial, sans-serif; font-variant-numeric: tabular-nums; color: var(--fg); }}
+.note {{ margin: 0; font-size: 0.85rem; color: var(--muted); }}
+.spark {{ width: 100%; height: 48px; }}
+.spark .old {{ fill: var(--line); }}
+.spark .now {{ fill: var(--accent); }}
+.spark line {{ stroke: var(--fg); stroke-width: 2; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }}
+.card dl {{ display: flex; gap: 24px; margin: 0; padding-top: 8px; border-top: 1px solid var(--line); }}
+.card dt {{ font-size: 0.8rem; color: var(--muted); }}
+.card dd {{ margin: 0; font-weight: 500; font-variant-numeric: tabular-nums; }}
+.pill {{ padding: 2px 8px; border-radius: 999px; font: 500 0.78rem 'IBM Plex Mono', monospace; }}
+.ok {{ color: var(--ok); background: var(--ok-soft); }}
+.bad {{ color: var(--bad); background: var(--bad-soft); }}
 .panel {{ padding: 8px; }}
 </style></head>
 <body><main>
 <header class="sec-head"><div class="eyebrow">Health Connect · utolsó adat: {last}</div><h1>Biometrics</h1></header>
-<div class="grid">{kpis}</div>
+<section><p class="note">Nagy szám: utolsó 7 nap átlaga (kiemelt oszlopok, szaggatott vonal) · címke: változás az előző 7 naphoz képest · grafikon: utolsó 30 nap</p>
+<div class="grid">{cards}</div></section>
 {charts}
 </main></body></html>
 """
