@@ -52,12 +52,13 @@ def open_export(zip_bytes):
     return db
 
 
+def window_mean(values, end, days):
+    window = [v for day, v in values.items() if 0 <= (end - day).days < days]
+    return sum(window) / len(window)
+
+
 def rolling_mean(values, days):
-    result = []
-    for d in sorted(values):
-        window = [v for day, v in values.items() if 0 <= (d - day).days < days]
-        result.append(sum(window) / len(window))
-    return result
+    return [window_mean(values, d, days) for d in sorted(values)]
 
 
 def cumulative(values):
