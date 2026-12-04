@@ -151,14 +151,18 @@ def sparkline(values, days=30):
             f'<line x1="{(days - 7) * 10}" x2="{days * 10}" y1="{avg_y:.1f}" y2="{avg_y:.1f}"/></svg>')
 
 
+def trend_pill(change):
+    if change is None:
+        return ''
+    return f'<span class="pill {"ok" if change >= 0 else "bad"}">{"▲" if change >= 0 else "▼"} {change:+d}%</span>'
+
+
 def card(title, values, why, unit='', scale=1, decimals=0):
     avg, change = weekly_trend(values)
     best = max(values, key=values.get)
     suffix = f' {unit}' if unit else ''
-    pill = '' if change is None else \
-        f'<span class="pill {"ok" if change >= 0 else "bad"}">{"▲" if change >= 0 else "▼"} {change:+d}%</span>'
     return (f'<article class="card"><h3>{title}</h3>'
-            f'<div class="big"><b>{fmt(avg / scale, decimals)}</b> {unit}/nap {pill}</div>'
+            f'<div class="big"><b>{fmt(avg / scale, decimals)}</b> {unit}/nap {trend_pill(change)}</div>'
             f'{sparkline(values)}'
             f'<dl><div><dt>Összesen · {min(values).year}. {hu_date(min(values))} óta</dt><dd>{fmt(sum(values.values()) / scale)}{suffix}</dd></div>'
             f'<div><dt>Legjobb nap</dt><dd>{fmt(values[best] / scale, decimals)}{suffix} · {hu_date(best)}</dd></div></dl>'
