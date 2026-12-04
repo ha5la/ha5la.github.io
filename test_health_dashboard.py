@@ -127,6 +127,12 @@ class WeeklyTrendTest(unittest.TestCase):
         self.assertEqual(hd.weekly_trend({date(2026, 11, 1): 5}), (5, None))
 
 
+class MonthStatsTest(unittest.TestCase):
+    def test_should_total_and_average_month_over_its_days(self):
+        values = {date(2026, 11, 1): 10, date(2026, 11, 2): 20, date(2026, 12, 1): 5}
+        self.assertEqual(hd.month_stats(values, 2026, 11), (30, 15))
+
+
 class RenderTest(unittest.TestCase):
     def test_should_show_squat_total(self):
         db = make_db()
@@ -142,6 +148,7 @@ class RenderTest(unittest.TestCase):
         card = card[:card.index('</article>')]
         self.assertIn('<dt>Összesen · 2026. nov. 24. óta</dt><dd>45</dd>', card)
         self.assertIn('<dt>Legjobb nap</dt><dd>25 · nov. 25.</dd>', card)
+        self.assertIn('title="nov. 25.: 25"', html)
 
 
 def make_db_at(path):

@@ -2,6 +2,7 @@ import json
 import os
 import sqlite3
 import zipfile
+from calendar import monthrange
 from datetime import date, datetime, timedelta
 from io import BytesIO
 from zoneinfo import ZoneInfo
@@ -16,6 +17,7 @@ OUTPUT_FILE = 'health.html'
 DRIVE_FILES = 'https://www.googleapis.com/drive/v3/files'
 
 ACCENT, NEUTRAL = '#1a8a96', '#8a97a0'
+MONTH_NAMES = 'Január Február Március Április Május Június Július Augusztus Szeptember Október November December'.split()
 MONTHS = 'jan. febr. márc. ápr. máj. jún. júl. aug. szept. okt. nov. dec.'.split()
 
 
@@ -171,6 +173,57 @@ def card(title, values, why, unit='', scale=1, decimals=0):
             f'<p class="why">{why}</p></article>')
 
 
+def month_stats(values, year, month):
+    month_values = [v for d, v in values.items() if (d.year, d.month) == (year, month)]
+    return sum(month_values), sum(month_values) / len(month_values)
+
+
+def compact(x, decimals):
+    if x >= 1000:
+        return f'{fmt(x / 1000, 1 if x < 9950 else 0)}k'
+    return fmt(x, decimals)
+
+
+def month_grid(values, year, month, unit, scale, decimals):
+    total, avg = month_stats(values, year, month)
+    prev = (year, month - 1) if month > 1 else (year - 1, 12)
+    prev_avg = month_stats(values, *prev)[1] if any((d.year, d.month) == prev for d in values) else 0
+    top = max(values.values()) or 1
+    suffix = f' {unit}' if unit else ''
+    cells = '<span></span>' * date(year, month, 1).weekday()
+    for day in range(1, monthrange(year, month)[1] + 1):
+        d = date(year, month, day)
+        if d not in values:
+            cells += '<span class="d none"></span>'
+            continue
+        i = values[d] / top
+        cells += (f'<span class="d{" hi" if i > 0.55 else ""}" style="--i:{i * 100:.0f}%" '
+                  f'title="{hu_date(d)}: {fmt(values[d] / scale, decimals)}{suffix}">'
+                  f'{compact(values[d] / scale, decimals)}</span>')
+    return (f'<div class="month"><div class="mhead"><b>{MONTH_NAMES[month - 1]}</b>'
+            f'{trend_pill(change(avg, prev_avg))}</div>'
+            f'<div class="msum">{fmt(total / scale)}{suffix} · {fmt(avg / scale, decimals)}{suffix}/nap</div>'
+            f'<div class="days">{"".join(f"<i>{w}</i>" for w in ("H", "K", "Sz", "Cs", "P", "Sz", "V"))}{cells}</div></div>')
+
+
+def calendar(activities):
+    tabs, panels = '', ''
+    for n, a in enumerate(activities):
+        tabs += f'<button class="tab" data-tab="{n}" aria-selected="{str(n == 0).lower()}">{a["title"]}</button>'
+        years = sorted({d.year for d in a['values']})
+        pages = ''
+        for y in years:
+            months = sorted({d.month for d in a['values'] if d.year == y})
+            grids = ''.join(month_grid(a['values'], y, m, a.get('unit', ''), a.get('scale', 1), a.get('decimals', 0))
+                            for m in months)
+            pages += (f'<div class="year"{"" if y == years[-1] else " hidden"}><div class="ynav">'
+                      f'<button data-go="-1"{" disabled" if y == years[0] else ""}>‹</button><b>{y}</b>'
+                      f'<button data-go="1"{" disabled" if y == years[-1] else ""}>›</button></div>'
+                      f'<div class="months">{grids}</div></div>')
+        panels += f'<div data-panel="{n}"{"" if n == 0 else " hidden"}>{pages}</div>'
+    return f'<div class="tabs">{tabs}</div>{panels}'
+
+
 def render(db, exported):
     pushups = with_rest_days(daily_reps(db, PUSHUP_APP), exported)
     squats = with_rest_days(daily_reps(db, SQUAT_APP), exported)
@@ -197,26 +250,27 @@ def render(db, exported):
                      f'<div class="panel">{f.to_html(full_html=False, include_plotlyjs="cdn" if i == 0 else False)}</div>'
                      '</section>'
                      for i, (unit, title, f) in enumerate(figs))
-    cards = ''.join([
-        card('Fekvőtámasz', pushups,
+    activities = [
+        dict(title='Fekvőtámasz', values=pushups, why=(
              'Mell, váll, tricepsz és az egész törzs dolgozik egyszerre. Egy 10 éves vizsgálatban a 40-nél több '
              'fekvőtámaszra képes férfiaknál 96%-kal kevesebb szív- és érrendszeri betegség fordult elő, mint a '
-             '10 alatt teljesítőknél. <b>Minden ismétléssel erősebb a szíved is.</b>'),
-        card('Guggolás', squats,
+             '10 alatt teljesítőknél. <b>Minden ismétléssel erősebb a szíved is.</b>')),
+        dict(title='Guggolás', values=squats, why=(
              'A test legnagyobb izmait, a combot és a farizmot építi: ezek védik a térdet és a csípőt, és rengeteg '
              'vércukrot égetnek el. Idős korban az erős láb dönti el, hogy könnyedén felállsz-e a székből. '
-             '<b>Minden guggolás befektetés a jövőbeli önállóságodba.</b>'),
-        card('Lépés', steps,
+             '<b>Minden guggolás befektetés a jövőbeli önállóságodba.</b>')),
+        dict(title='Lépés', values=steps, why=(
              'Egy 11 éves vizsgálatban napi 7000 lépés felett 50–70%-kal alacsonyabb halálozási kockázatot mértek. '
              'A séta csökkenti a vérnyomást, kitisztítja a fejet és javítja az alvást. '
-             '<b>Ma is minden lépés számít.</b>'),
-        card('Távolság', distance,
+             '<b>Ma is minden lépés számít.</b>')),
+        dict(title='Távolság', values=distance, why=(
              'Heti 150 perc élénk séta már teljesíti a WHO mozgásajánlását, és csökkenti a szívbetegség, '
-             'a cukorbetegség és a depresszió kockázatát. <b>Minden kilométer egészségben megtett út.</b>',
-             'km', scale=1000, decimals=1),
-    ])
+             'a cukorbetegség és a depresszió kockázatát. <b>Minden kilométer egészségben megtett út.</b>'),
+             unit='km', scale=1000, decimals=1),
+    ]
+    cards = ''.join(card(**a) for a in activities)
     last = max(pushups | steps)
-    return TEMPLATE.format(cards=cards, charts=charts, last=last)
+    return TEMPLATE.format(cards=cards, calendar=calendar(activities), charts=charts, last=last)
 
 
 TEMPLATE = """<!DOCTYPE html>
@@ -259,13 +313,47 @@ section {{ display: grid; gap: 16px; }}
 .ok {{ color: var(--ok); background: var(--ok-soft); }}
 .bad {{ color: var(--bad); background: var(--bad-soft); }}
 .panel {{ padding: 8px; }}
+.tabs {{ display: flex; flex-wrap: wrap; gap: 8px; }}
+.tab, .ynav button {{ padding: 8px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--fg); font: 500 0.92rem 'IBM Plex Sans', Arial, sans-serif; cursor: pointer; }}
+.tab[aria-selected="true"] {{ background: var(--fg); color: var(--bg); border-color: var(--fg); }}
+.ynav {{ display: flex; align-items: center; gap: 16px; margin-bottom: 12px; font: 700 1.3rem Archivo, Arial, sans-serif; }}
+.ynav button:disabled {{ opacity: 0.3; cursor: default; }}
+.months {{ display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }}
+.month {{ padding: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }}
+.mhead {{ display: flex; justify-content: space-between; align-items: center; font-family: Archivo, Arial, sans-serif; }}
+.msum {{ margin: 2px 0 8px; font-size: 0.82rem; color: var(--muted); font-variant-numeric: tabular-nums; }}
+.days {{ display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }}
+.days i {{ font: normal 0.68rem 'IBM Plex Mono', monospace; color: var(--muted); text-align: center; }}
+.d {{ aspect-ratio: 1; display: grid; place-items: center; border-radius: 4px; font: 0.68rem 'IBM Plex Mono', monospace; overflow: hidden;
+  background: color-mix(in srgb, var(--accent) var(--i), var(--bg)); }}
+.d.hi {{ color: var(--surface); }}
+.d.none {{ background: none; border: 1px dashed var(--line); }}
 </style></head>
 <body><main>
 <header class="sec-head"><div class="eyebrow">Health Connect · utolsó adat: {last}</div><h1>Biometrics</h1></header>
 <section><p class="note">Nagy szám: utolsó 7 nap átlaga (kiemelt oszlopok, szaggatott vonal) · címke: változás az előző 7 naphoz képest · grafikon: utolsó 30 nap</p>
 <div class="grid">{cards}</div></section>
+<section><div class="sec-head"><div class="eyebrow">Havonta</div><h2>Naptár</h2></div>
+<p class="note">Minél sötétebb a nap, annál többet mozogtál · címke: napi átlag az előző hónaphoz képest · rámutatva a pontos érték</p>
+{calendar}</section>
 {charts}
-</main></body></html>
+</main>
+<script>
+document.addEventListener('click', e => {{
+  const t = e.target.closest('[data-tab], [data-go]');
+  if (!t) return;
+  if (t.dataset.tab) {{
+    document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', b === t));
+    document.querySelectorAll('[data-panel]').forEach(p => p.hidden = p.dataset.panel !== t.dataset.tab);
+  }} else {{
+    const year = t.closest('.year');
+    const next = t.dataset.go < 0 ? year.previousElementSibling : year.nextElementSibling;
+    year.hidden = true;
+    next.hidden = false;
+  }}
+}});
+</script>
+</body></html>
 """
 
 if __name__ == '__main__':
