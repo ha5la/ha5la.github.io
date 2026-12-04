@@ -296,9 +296,9 @@ def goal(minutes, target=150):
             f'<div class="wlabels">{labels}<span class="l">utolsó 7 nap</span></div>'
             '<p class="note">Egy oszlop = egy hét (7 nap) aktív perce, alatta a hét első napja; a jobb szélső a fenti '
             'szám · zöld: cél teljesítve, halványabb rész: ráadás a 150 perc fölött · szaggatott vonal: 150 perc · mérsékelt perc ×1, intenzív perc ×2</p>'
-            '<p class="why">A WHO hetente legalább 150 perc mérsékelt vagy 75 perc intenzív mozgást ajánl. Aki ennyit '
-            'sem mozog, annál 20–30%-kal magasabb a halálozási kockázat. <b>A cél heti 150 perc, és innen minden '
-            'perc ráadás.</b></p></article>')
+            '<p class="why">A WHO hetente legalább 150 perc mérsékelt vagy 75 perc intenzív mozgást ajánl. Egy 650 ezer '
+            'fős vizsgálatban a heti 150 perc körüli mozgás átlagosan 3,4 évvel hosszabb élettel járt. <b>A cél heti '
+            '150 perc, és innen minden perc ráadás.</b></p></article>')
 
 
 def heatmap(rows, end, days=90):
@@ -388,7 +388,8 @@ def render(db, exported, commit):
              'vércukrot égetnek el. Idős korban az erős láb dönti el, hogy könnyedén felállsz-e a székből. '
              '<b>Minden guggolás befektetés a jövőbeli önállóságodba.</b>')),
         dict(title='Lépés', values=steps, why=(
-             'Egy 11 éves vizsgálatban napi 7000 lépés felett 50–70%-kal alacsonyabb halálozási kockázatot mértek. '
+             'Egy 11 éves vizsgálat szerint, aki napi legalább 7000 lépést megtesz, annak jóval nagyobb az esélye '
+             'a hosszú életre. '
              'A séta csökkenti a vérnyomást, kitisztítja a fejet és javítja az alvást. '
              '<b>Ma is minden lépés számít.</b>')),
         dict(title='Távolság', values=distance, why=(
