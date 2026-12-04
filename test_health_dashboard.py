@@ -140,6 +140,13 @@ class WeeklyTotalsTest(unittest.TestCase):
         self.assertEqual(hd.weekly_totals(values, 2), [70, 70])
 
 
+class GoalTest(unittest.TestCase):
+    def test_should_label_each_week_column_with_its_total_and_start_day(self):
+        html = hd.goal({date(2026, 11, d): 30 for d in range(1, 15)})
+        self.assertIn('<span class="l">11. 1.</span><span class="l">utolsó 7 nap</span>', html)
+        self.assertEqual(html.count('<b class="v">210</b>'), 2)
+
+
 class WeeklyTrendTest(unittest.TestCase):
     def test_should_compare_last_seven_day_average_with_previous_seven(self):
         values = {date(2026, 11, d): 10 for d in range(1, 8)} | {date(2026, 11, d): 12 for d in range(8, 15)}
