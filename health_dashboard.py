@@ -304,16 +304,21 @@ def heatmap(rows, end, days=90):
     for n, (title, noun, hourly) in enumerate(rows):
         means = weekday_hour_means(hourly, end, days)
         top = max(map(max, means))
+        start = stop = 0
         if top:
             start, stop, share = peak_block(means)
             insight = f'{noun} {share * 100:.0f}%-a {start}–{stop} óra között volt.'
         else:
             insight = f'Az utolsó {days} napban nincs adat.'
-        cells = ''.join(f'<b>{w}</b>' for w in WEEKDAYS)
+        day = [sum(row[h] for row in means) / 7 for h in range(24)]
+        cells = ''.join(f'<b>{w}</b>' for w in WEEKDAYS) + '<b class="avg">átlagos nap</b>'
         for h in range(24):
             cells += (f'<i>{h}</i>' if h % 3 == 0 else '<i></i>') + ''.join(
                 f'<span style="--i:{means[wd][h] / top * 100 if top else 0:.0f}%" '
                 f'title="{w} {h}–{h + 1} óra: átlag {compact(means[wd][h], 0)}"></span>' for wd, w in enumerate(WEEKDAYS))
+            peak = ' class="peak"' if start <= h < stop else ''
+            cells += (f'<em{peak} style="--w:{day[h] / max(day) * 100 if top else 0:.0f}%" '
+                      f'title="{h}–{h + 1} óra: átlag naponta {compact(day[h], 0)}"></em>')
         tabs += f'<button class="tab" data-tab="{n}" aria-selected="{str(n == 0).lower()}">{title}</button>'
         panels += (f'<div class="hpanel" data-panel="{n}"{"" if n == 0 else " hidden"}><p class="insight">{insight}</p>'
                    f'<div class="hours"><b></b>{cells}</div></div>')
@@ -452,7 +457,10 @@ section {{ display: grid; gap: 16px; }}
 [hidden] {{ display: none !important; }}
 .hpanel {{ display: grid; gap: 12px; }}
 .insight {{ margin: 0; font: 700 1.15rem Archivo, Arial, sans-serif; }}
-.hours {{ display: grid; grid-template-columns: 2em repeat(7, minmax(0, 1fr)); gap: 2px; max-width: 480px; }}
+.hours {{ display: grid; grid-template-columns: 2em repeat(7, minmax(0, 1fr)) minmax(0, 3fr); gap: 2px; }}
+.hours .avg {{ text-align: left; padding-left: 12px; }}
+.hours em {{ height: 14px; margin-left: 12px; width: calc(var(--w) - 12px); min-width: 1px; border-radius: 0 3px 3px 0; background: var(--line); }}
+.hours em.peak {{ background: var(--accent); }}
 .hours i {{ font: normal 0.66rem/14px 'IBM Plex Mono', monospace; color: var(--muted); }}
 .hours b {{ font: 500 0.72rem 'IBM Plex Mono', monospace; color: var(--muted); text-align: center; }}
 .hours span {{ height: 14px; border-radius: 3px; background: color-mix(in srgb, var(--accent) var(--i), var(--bg)); }}

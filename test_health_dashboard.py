@@ -195,9 +195,16 @@ class HeatmapTest(unittest.TestCase):
     def test_should_put_weekdays_in_columns_and_hours_in_rows(self):
         tuesday = date(2026, 11, 24)
         html = hd.heatmap([('Lépés', 'A lépéseid', {(tuesday, 0): 7})], tuesday, 7)
-        header = '<b></b>' + ''.join(f'<b>{w}</b>' for w in hd.WEEKDAYS)
+        header = '<b></b>' + ''.join(f'<b>{w}</b>' for w in hd.WEEKDAYS) + '<b class="avg">átlagos nap</b>'
         self.assertIn(header + '<i>0</i><span style="--i:0%" title="H 0–1 óra: átlag 0"></span>'
                       '<span style="--i:100%" title="K 0–1 óra: átlag 7"></span>', html)
+
+    def test_should_add_an_average_day_profile_highlighting_the_peak_hours(self):
+        tuesday = date(2026, 11, 24)
+        html = hd.heatmap([('Lépés', 'A lépéseid', {(tuesday, 0): 7})], tuesday, 7)
+        self.assertIn('<span style="--i:0%" title="V 0–1 óra: átlag 0"></span>'
+                      '<em class="peak" style="--w:100%" title="0–1 óra: átlag naponta 1"></em><i></i>', html)
+        self.assertIn('<em style="--w:0%" title="1–2 óra: átlag naponta 0"></em>', html)
 
 
 class GoalTest(unittest.TestCase):
