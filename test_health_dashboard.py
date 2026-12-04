@@ -107,6 +107,13 @@ class ExportDayTest(unittest.TestCase):
         self.assertEqual(hd.complete_days(values, date(2026, 11, 24)), {date(2026, 11, 23): 1})
 
 
+class RestDaysTest(unittest.TestCase):
+    def test_should_count_missing_days_until_export_day_as_zero(self):
+        values = {date(2026, 11, 1): 5, date(2026, 11, 3): 2}
+        self.assertEqual(hd.with_rest_days(values, date(2026, 11, 5)), {
+            date(2026, 11, 1): 5, date(2026, 11, 2): 0, date(2026, 11, 3): 2, date(2026, 11, 4): 0})
+
+
 class WeeklyTrendTest(unittest.TestCase):
     def test_should_compare_last_seven_day_average_with_previous_seven(self):
         values = {date(2026, 11, d): 10 for d in range(1, 8)} | {date(2026, 11, d): 12 for d in range(8, 15)}

@@ -79,6 +79,11 @@ def cumulative(values):
     return result
 
 
+def with_rest_days(values, export_day):
+    first = min(values)
+    return {first + timedelta(i): values.get(first + timedelta(i), 0) for i in range((export_day - first).days)}
+
+
 def export_day(modified_time):
     return datetime.fromisoformat(modified_time).astimezone(ZoneInfo('Europe/Budapest')).date()
 
@@ -161,8 +166,8 @@ def card(title, values, unit='', scale=1, decimals=0):
 
 
 def render(db, exported):
-    pushups = complete_days(daily_reps(db, PUSHUP_APP), exported)
-    squats = complete_days(daily_reps(db, SQUAT_APP), exported)
+    pushups = with_rest_days(daily_reps(db, PUSHUP_APP), exported)
+    squats = with_rest_days(daily_reps(db, SQUAT_APP), exported)
     steps = complete_days(daily_activity(db, 'steps_record_table', 'count'), exported)
     distance = complete_days(daily_activity(db, 'distance_record_table', 'distance'), exported)
     active = complete_days(daily_activity(db, 'active_calories_burned_record_table', 'energy'), exported)
