@@ -151,7 +151,7 @@ def sparkline(values, days=30):
             f'<line x1="{(days - 7) * 10}" x2="{days * 10}" y1="{avg_y:.1f}" y2="{avg_y:.1f}"/></svg>')
 
 
-def card(title, values, unit='', scale=1, decimals=0):
+def card(title, values, why, unit='', scale=1, decimals=0):
     avg, change = weekly_trend(values)
     best = max(values, key=values.get)
     suffix = f' {unit}' if unit else ''
@@ -162,7 +162,7 @@ def card(title, values, unit='', scale=1, decimals=0):
             f'{sparkline(values)}'
             f'<dl><div><dt>Összesen</dt><dd>{fmt(sum(values.values()) / scale)}{suffix}</dd></div>'
             f'<div><dt>Legjobb nap</dt><dd>{fmt(values[best] / scale, decimals)}{suffix} · {hu_date(best)}</dd></div></dl>'
-            '</article>')
+            f'<p class="why">{why}</p></article>')
 
 
 def render(db, exported):
@@ -192,10 +192,22 @@ def render(db, exported):
                      '</section>'
                      for i, (unit, title, f) in enumerate(figs))
     cards = ''.join([
-        card('Fekvőtámasz', pushups),
-        card('Guggolás', squats),
-        card('Lépés', steps),
-        card('Távolság', distance, 'km', scale=1000, decimals=1),
+        card('Fekvőtámasz', pushups,
+             'Mell, váll, tricepsz és az egész törzs dolgozik egyszerre. Egy 10 éves vizsgálatban a 40-nél több '
+             'fekvőtámaszra képes férfiaknál 96%-kal kevesebb szív- és érrendszeri betegség fordult elő, mint a '
+             '10 alatt teljesítőknél. <b>Minden ismétléssel erősebb a szíved is.</b>'),
+        card('Guggolás', squats,
+             'A test legnagyobb izmait, a combot és a farizmot építi: ezek védik a térdet és a csípőt, és rengeteg '
+             'vércukrot égetnek el. Idős korban az erős láb dönti el, hogy könnyedén felállsz-e a székből. '
+             '<b>Minden guggolás befektetés a jövőbeli önállóságodba.</b>'),
+        card('Lépés', steps,
+             'Egy 11 éves vizsgálatban napi 7000 lépés felett 50–70%-kal alacsonyabb halálozási kockázatot mértek. '
+             'A séta csökkenti a vérnyomást, kitisztítja a fejet és javítja az alvást. '
+             '<b>Ma is minden lépés számít.</b>'),
+        card('Távolság', distance,
+             'Heti 150 perc élénk séta már teljesíti a WHO mozgásajánlását, és csökkenti a szívbetegség, '
+             'a cukorbetegség és a depresszió kockázatát. <b>Minden kilométer egészségben megtett út.</b>',
+             'km', scale=1000, decimals=1),
     ])
     last = max(pushups | steps)
     return TEMPLATE.format(cards=cards, charts=charts, last=last)
@@ -206,10 +218,10 @@ TEMPLATE = """<!DOCTYPE html>
 <title>Biometrics</title>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@700;800&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet">
 <style>
-:root {{ --bg: #f6f7f8; --surface: #fff; --fg: #172026; --muted: #56636c; --line: #d5dbdf; --accent: #0b6e79;
+:root {{ --bg: #f6f7f8; --surface: #fff; --fg: #172026; --muted: #56636c; --line: #d5dbdf; --accent: #0b6e79; --accent-soft: #dcefef;
   --ok: #1f7a4a; --ok-soft: #dff1e6; --bad: #b3261e; --bad-soft: #f9dfdc; color-scheme: light; }}
 @media (prefers-color-scheme: dark) {{
-  :root {{ --bg: #0f1418; --surface: #161d22; --fg: #e3e9ec; --muted: #9aa8b1; --line: #2b363d; --accent: #4fc3cf;
+  :root {{ --bg: #0f1418; --surface: #161d22; --fg: #e3e9ec; --muted: #9aa8b1; --line: #2b363d; --accent: #4fc3cf; --accent-soft: #123338;
     --ok: #5fcf8f; --ok-soft: #14301f; --bad: #ff8a80; --bad-soft: #3d1a17; color-scheme: dark; }}
 }}
 body {{ margin: 0; background: var(--bg); color: var(--fg); font: 400 16px/1.55 'IBM Plex Sans', Arial, sans-serif; }}
@@ -235,6 +247,8 @@ section {{ display: grid; gap: 16px; }}
 .card dl {{ display: flex; gap: 24px; margin: 0; padding-top: 8px; border-top: 1px solid var(--line); }}
 .card dt {{ font-size: 0.8rem; color: var(--muted); }}
 .card dd {{ margin: 0; font-weight: 500; font-variant-numeric: tabular-nums; }}
+.why {{ margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--accent-soft); font-size: 0.88rem; }}
+.why b {{ color: var(--accent); }}
 .pill {{ padding: 2px 8px; border-radius: 999px; font: 500 0.78rem 'IBM Plex Mono', monospace; }}
 .ok {{ color: var(--ok); background: var(--ok-soft); }}
 .bad {{ color: var(--bad); background: var(--bad-soft); }}
