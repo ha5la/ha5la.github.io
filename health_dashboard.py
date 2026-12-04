@@ -37,16 +37,22 @@ def daily_reps(db, app):
     return {to_date(d): reps for d, reps in rows}
 
 
-def daily_activity(db, table, column):
+def day_sources(db, table):
     (order,) = db.execute(
         'SELECT app_id_priority_order FROM health_data_category_priority_table WHERE health_data_category = 1').fetchone()
     priority = {int(app): rank for rank, app in enumerate(order.split(','))}
     best = {}
-    for app, local_date, total in db.execute(
-            f'SELECT app_info_id, local_date, SUM({column}) FROM {table} GROUP BY app_info_id, local_date'):
-        if app in priority and (local_date not in best or priority[app] < best[local_date][0]):
-            best[local_date] = (priority[app], total)
-    return {to_date(d): total for d, (_, total) in best.items()}
+    for app, local_date in db.execute(f'SELECT DISTINCT app_info_id, local_date FROM {table}'):
+        if app in priority and (local_date not in best or priority[app] < priority[best[local_date]]):
+            best[local_date] = app
+    return best
+
+
+def daily_activity(db, table, column):
+    sources = day_sources(db, table)
+    return {to_date(d): total for app, d, total in db.execute(
+        f'SELECT app_info_id, local_date, SUM({column}) FROM {table} GROUP BY app_info_id, local_date')
+        if sources.get(d) == app}
 
 
 def daily_active_minutes(db):
