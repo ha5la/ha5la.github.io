@@ -473,6 +473,8 @@ section {{ display: grid; gap: 16px; }}
 .ynav {{ display: flex; align-items: center; gap: 16px; margin-bottom: 12px; font: 700 1.3rem Archivo, Arial, sans-serif; }}
 .ynav button:disabled {{ opacity: 0.3; cursor: default; }}
 .months {{ display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }}
+@media (max-width: 600px) {{ .months {{ grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 85%; overflow-x: auto; scroll-snap-type: x mandatory; }}
+  .month {{ scroll-snap-align: center; }} }}
 .month {{ padding: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }}
 .mhead {{ display: flex; justify-content: space-between; align-items: center; font-family: Archivo, Arial, sans-serif; }}
 .msum {{ margin: 2px 0 8px; font-size: 0.82rem; color: var(--muted); font-variant-numeric: tabular-nums; }}
@@ -510,7 +512,10 @@ document.addEventListener('click', e => {{
     year.hidden = true;
     next.hidden = false;
   }}
+  showLatestMonths();
 }});
+const showLatestMonths = () => document.querySelectorAll('.months').forEach(m => m.scrollLeft = m.scrollWidth);
+showLatestMonths();
 </script>
 </body></html>
 """
