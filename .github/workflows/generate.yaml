@@ -36,11 +36,10 @@ jobs:
           mkdir -p output
           ./postprocess-png.sh sota.png output/sota.png
 
-      - name: Generate WWA report
+      - name: Copy WWA badge
         run: |
-          uv run wwa.py
           mkdir -p output
-          mv wwa-2026-jan.svg output/
+          cp wwa-2026-jan.svg output/
 
       - name: Generate geocaching report
         run: |

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="44">
+  <rect x="0" y="0" width="480" height="44" rx="6" fill="#1e293b"/>
+  <rect x="0" y="0" width="120" height="44" rx="6" fill="#334155"/>
+
+  <text x="60" y="28" text-anchor="middle"
+        font-family="Arial, Helvetica, sans-serif"
+        font-size="13" font-weight="bold" fill="#e5e7eb">
+    WWA 2026 Jan
+  </text>
+
+  <text x="135" y="28"
+        font-family="Arial, Helvetica, sans-serif"
+        font-size="14" fill="#e5e7eb">
+    HA5LA
+  </text>
+
+  <text x="205" y="28"
+        font-family="Arial, Helvetica, sans-serif"
+        font-size="14" fill="#cbd5f5">
+    QSOs: 612
+  </text>
+
+  <text x="295" y="28"
+        font-family="Arial, Helvetica, sans-serif"
+        font-size="14" fill="#c7d2fe">
+    Score: 4329
+  </text>
+
+  <text x="390" y="28"
+        font-family="Arial, Helvetica, sans-serif"
+        font-size="14" fill="#a5b4fc">
+    Rank: 29
+  </text>
+
+  <title>
+    WWA 2026 January — HA5LA
+    | QSOs: 612
+    | Score: 4329
+    | Rank: 29
+  </title>
+</svg>

@@ -1,6 +1,5 @@
 *.html
 *.png
 !tile_cache/**/*.png
-*.svg
 *.gpx
 __pycache__/
